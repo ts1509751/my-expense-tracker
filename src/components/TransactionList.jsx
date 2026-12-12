@@ -357,6 +357,11 @@ export default function TransactionList({ onEdit }) {
                           {isTransfer ? '' : tx.type === 'expense' ? '-' : '+'}{formatMoney(tx.amount)}
                         </span>
                         {renderPaymentTag()}
+                        {(tx.isRecurring || tx.recurringId) && (
+                          <span className="tx-recurring-badge" title="由定期支出自動產生">
+                            🔁 定期
+                          </span>
+                        )}
                       </div>
                       <div className="tx-meta">
                         {isTransfer ? (isCardBill ? '繳卡費（不計入支出）' : '帳戶轉帳（不計入收支）') : tx.category} · {tx.date}

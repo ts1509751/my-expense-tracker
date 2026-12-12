@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
+import { useInvestment } from '../context/InvestmentContext';
+import { getCategoryIcon } from '../utils/categories';
+import { buildMonthlyDrilldown } from '../utils/monthlyReport';
 import BudgetModal from './BudgetModal';
-import { ChevronRight, ChevronLeft, Calendar, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
+import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
 const formatMoney = (n) =>
   new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(n);
@@ -11,10 +14,195 @@ const formatRaw = (n) =>
 
 const MONTH_NAMES = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 
+function MonthDrilldownContent({ report, categoryIcons }) {
+  const [showSeparated, setShowSeparated] = useState(true);
+
+  if (!report) return null;
+
+  const hasConsumption = report.categoryBreakdown.length > 0;
+  const hasSeparated = report.transfers.count > 0 || report.investments.hasAny;
+
+  return (
+    <div className="month-drilldown-body">
+      {/* Header comparison summary */}
+      <div className="drilldown-top-summary">
+        <span className="drilldown-note">消費支出分析（不含轉帳與投資）</span>
+        <div className="drilldown-mom-pill-wrap">
+          <span className="drilldown-consumption-total">
+            消費小計 NT$ {formatRaw(report.consumptionTotal)}
+          </span>
+          {report.prevConsumptionTotal > 0 && report.consumptionDiff !== 0 && (
+            <span className={`drilldown-mom-badge ${report.consumptionDiff > 0 ? 'up' : 'down'}`}>
+              較上月 {report.consumptionDiff > 0 ? '+' : ''}NT$ {formatRaw(report.consumptionDiff)}
+              {report.consumptionDiffPercent !== null ? ` (${report.consumptionDiff > 0 ? '+' : ''}${report.consumptionDiffPercent}%)` : ''}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {!hasConsumption ? (
+        <div className="drilldown-empty-box">
+          此月份尚無消費支出紀錄
+        </div>
+      ) : (
+        <>
+          {/* Section 1: Top 3 Category Changes vs Previous Month */}
+          <div className="drilldown-section">
+            <div className="drilldown-section-title">
+              📊 與上月（{report.prevMonthStr}）相比：增減最多的前三個分類
+            </div>
+            {report.topCategoryChanges.length === 0 ? (
+              <div className="drilldown-muted-hint">與上月相比各分類金額無變動</div>
+            ) : (
+              <div className="mom-top3-grid">
+                {report.topCategoryChanges.map((item, idx) => {
+                  const isUp = item.diff > 0;
+                  return (
+                    <div key={item.category} className={`mom-change-card ${isUp ? 'up' : 'down'}`}>
+                      <div className="mom-card-top">
+                        <span className="mom-rank-badge">#{idx + 1}</span>
+                        <span className="mom-cat-label">
+                          {getCategoryIcon(item.category, categoryIcons)} {item.category}
+                        </span>
+                      </div>
+                      <div className={`mom-diff-val ${isUp ? 'text-danger' : 'text-success'}`}>
+                        {isUp ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
+                        <span>
+                          {isUp ? '+' : '-'}NT$ {formatRaw(Math.abs(item.diff))}
+                        </span>
+                      </div>
+                      <div className="mom-prev-cur">
+                        上月 ${formatRaw(item.prevAmount)} → 本月 ${formatRaw(item.currentAmount)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Section 2: Category Amount & Share */}
+          <div className="drilldown-section">
+            <div className="drilldown-section-title">
+              🏷️ 各分類金額與佔比（共 {report.categoryBreakdown.length} 類）
+            </div>
+            <div className="drilldown-bars-list">
+              {report.categoryBreakdown.map(item => (
+                <div key={item.category} className="drilldown-bar-row">
+                  <div className="drilldown-bar-top">
+                    <div className="drilldown-bar-name">
+                      <span>{getCategoryIcon(item.category, categoryIcons)}</span>
+                      <span className="drilldown-cat-text">{item.category}</span>
+                      <span className="drilldown-count-tag">{item.count} 筆</span>
+                    </div>
+                    <div className="drilldown-bar-nums">
+                      <span className="drilldown-amt">NT$ {formatRaw(item.amount)}</span>
+                      <span className="drilldown-pct">{item.percent}%</span>
+                    </div>
+                  </div>
+                  <div className="drilldown-progress-track">
+                    <div
+                      className="drilldown-progress-fill"
+                      style={{ width: `${Math.min(100, item.percent)}%` }}
+                    />
+                  </div>
+                  {item.diff !== 0 && (
+                    <div className={`drilldown-sub-diff ${item.diff > 0 ? 'up' : 'down'}`}>
+                      較上月 {item.diff > 0 ? '+' : '-'}NT$ {formatRaw(Math.abs(item.diff))}
+                      {item.prevAmount === 0 ? '（上月無紀錄）' : ''}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 3: Account Subtotals */}
+          <div className="drilldown-section">
+            <div className="drilldown-section-title">
+              🏦 各帳戶支出小計
+            </div>
+            <div className="drilldown-account-grid">
+              {report.accountBreakdown.map(acc => (
+                <div key={acc.key} className="drilldown-account-chip">
+                  <div className="drilldown-acc-left">
+                    <span className="drilldown-acc-icon">{acc.icon}</span>
+                    <div>
+                      <div className="drilldown-acc-name">{acc.label}</div>
+                      <div className="drilldown-acc-count">{acc.count} 筆 · {acc.percent}%</div>
+                    </div>
+                  </div>
+                  <div className="drilldown-acc-amt">NT$ {formatRaw(acc.amount)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Section 4: Separated Transfers & Investments (NOT mixed into category share) */}
+      {hasSeparated && (
+        <div className="drilldown-section drilldown-separated-box">
+          <button
+            type="button"
+            className="drilldown-separated-toggle"
+            onClick={() => setShowSeparated(prev => !prev)}
+          >
+            <span>📌 另計項目：轉帳與投資（不混入消費分類佔比）</span>
+            {showSeparated ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </button>
+
+          {showSeparated && (
+            <div className="drilldown-separated-grid">
+              {report.transfers.count > 0 && (
+                <div className="separated-item-card transfer">
+                  <div className="sep-title">🔄 轉帳與繳卡費（不算收入也不算支出）</div>
+                  <div className="sep-val">NT$ {formatRaw(report.transfers.total)}</div>
+                  <div className="sep-sub">
+                    共 {report.transfers.count} 筆
+                    {report.transfers.normalTransferCount > 0 ? ` · 帳戶互轉 ${report.transfers.normalTransferCount} 筆 ($${formatRaw(report.transfers.normalTransferTotal)})` : ''}
+                    {report.transfers.cardBillCount > 0 ? ` · 繳卡費 ${report.transfers.cardBillCount} 筆 ($${formatRaw(report.transfers.cardBillTotal)})` : ''}
+                  </div>
+                </div>
+              )}
+
+              {report.investments.hasAny && (
+                <div className="separated-item-card investment">
+                  <div className="sep-title">📈 當月投資紀錄（不計入消費支出）</div>
+                  <div className="sep-val">
+                    {report.investments.invBuyCount > 0 && (
+                      <span>
+                        買進 NT$ {formatRaw(report.investments.invBuyTwd)}
+                        {report.investments.invBuyUsdUnconverted > 0 ? ` + US$ ${formatRaw(report.investments.invBuyUsdUnconverted)}` : ''}
+                      </span>
+                    )}
+                    {report.investments.invBuyCount === 0 && report.investments.ledgerInvestCount > 0 && (
+                      <span>NT$ {formatRaw(report.investments.ledgerInvestTotal)}</span>
+                    )}
+                    {report.investments.invBuyCount === 0 && report.investments.ledgerInvestCount === 0 && report.investments.invSellCount > 0 && (
+                      <span>賣出回款 NT$ {formatRaw(report.investments.invSellTwd)}</span>
+                    )}
+                  </div>
+                  <div className="sep-sub">
+                    {report.investments.invBuyCount > 0 ? `投資頁買進 ${report.investments.invBuyCount} 筆` : ''}
+                    {report.investments.invSellCount > 0 ? `${report.investments.invBuyCount > 0 ? ' · ' : ''}賣出 ${report.investments.invSellCount} 筆 ($${formatRaw(report.investments.invSellTwd)})` : ''}
+                    {report.investments.ledgerInvestCount > 0 ? `${(report.investments.invBuyCount + report.investments.invSellCount) > 0 ? ' · ' : ''}主帳本「投資」分類 ${report.investments.ledgerInvestCount} 筆 ($${formatRaw(report.investments.ledgerInvestTotal)})` : ''}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AnalysisPage() {
   const {
     viewYear,
     viewMonth,
+    monthStr,
     setViewMonth,
     prevMonth,
     nextMonth,
@@ -31,11 +219,35 @@ export default function AnalysisPage() {
     yearlyBalance,
     yearlyMonthlyBreakdown,
     allYearsSummary,
+    transactions,
+    accounts,
+    creditCards,
+    categoryIcons,
   } = useExpense();
+
+  const { investments } = useInvestment();
 
   // Mode: 'month' (月度分析) or 'year' (年度分析)
   const [analysisMode, setAnalysisMode] = useState('month');
   const [showBudgetModal, setShowBudgetModal] = useState(false);
+  const [showCurrentDrilldown, setShowCurrentDrilldown] = useState(true);
+  const [expandedMonthStr, setExpandedMonthStr] = useState(null);
+
+  const currentMonthReport = useMemo(
+    () => buildMonthlyDrilldown({ monthStr, transactions, investments, accounts, creditCards }),
+    [monthStr, transactions, investments, accounts, creditCards]
+  );
+
+  const expandedRowReport = useMemo(() => {
+    if (!expandedMonthStr) return null;
+    return buildMonthlyDrilldown({
+      monthStr: expandedMonthStr,
+      transactions,
+      investments,
+      accounts,
+      creditCards,
+    });
+  }, [expandedMonthStr, transactions, investments, accounts, creditCards]);
 
   // Circular gauge calculations
   const radius = 42;
@@ -49,7 +261,7 @@ export default function AnalysisPage() {
 
   return (
     <div className="analysis-page-container">
-      {/* ── Top Segmented Toggle (Matching Image: 分析 / 帳戶 or 月度 / 年度) ── */}
+      {/* ── Top Segmented Toggle ── */}
       <div className="analysis-top-toggle">
         <button
           className={`analysis-toggle-btn ${analysisMode === 'month' ? 'active' : ''}`}
@@ -68,7 +280,7 @@ export default function AnalysisPage() {
       {/* ── Mode 1: 月度分析 ── */}
       {analysisMode === 'month' && (
         <>
-          {/* Card 1: 每月統計 */}
+          {/* Card 1: 每月統計 + 展開當月分類與帳戶明細 */}
           <div className="analysis-card">
             <div className="analysis-card-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -103,9 +315,26 @@ export default function AnalysisPage() {
                 </span>
               </div>
             </div>
+
+            {/* Expand/Collapse Drill-Down Trigger */}
+            <button
+              type="button"
+              className="month-drilldown-toggle-btn"
+              onClick={() => setShowCurrentDrilldown(prev => !prev)}
+            >
+              <span>{showCurrentDrilldown ? '收合本月分類佔比與帳戶明細' : '展開本月分類佔比、帳戶小計與上月比較'}</span>
+              {showCurrentDrilldown ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+
+            {showCurrentDrilldown && (
+              <MonthDrilldownContent
+                report={currentMonthReport}
+                categoryIcons={categoryIcons}
+              />
+            )}
           </div>
 
-          {/* Card 2: 每月預算 (Styled directly from screenshot) */}
+          {/* Card 2: 每月預算 */}
           <div className="analysis-card budget-card-interactive" onClick={() => setShowBudgetModal(true)}>
             <div className="analysis-card-header">
               <span className="card-title-main">每月預算</span>
@@ -115,7 +344,7 @@ export default function AnalysisPage() {
             </div>
 
             <div className="budget-content-grid">
-              {/* Left Column: 預算、支出、虛線、剩餘 */}
+              {/* Left Column */}
               <div className="budget-left-details">
                 <div className="budget-detail-item">
                   <span className="b-label">預算：</span>
@@ -140,7 +369,6 @@ export default function AnalysisPage() {
               <div className="budget-right-gauge">
                 <div className="gauge-wrapper">
                   <svg width="104" height="104" viewBox="0 0 104 104">
-                    {/* Track Circle */}
                     <circle
                       cx="52"
                       cy="52"
@@ -149,7 +377,6 @@ export default function AnalysisPage() {
                       stroke="var(--bg-pill)"
                       strokeWidth="8"
                     />
-                    {/* Progress Circle */}
                     {currentBudget > 0 && (
                       <circle
                         cx="52"
@@ -188,35 +415,54 @@ export default function AnalysisPage() {
             </div>
           </div>
 
-          {/* Card 3: 各月份收支歷程 (該年 1~12 月趨勢一覽) */}
+          {/* Card 3: 各月份收支歷程 (每一列均可直接展開鑽取該月明細) */}
           <div className="analysis-card">
             <div className="analysis-card-header">
               <span className="card-title-main">{viewYear} 年度各月結餘明細</span>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>點擊切換月份</span>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>點擊月份展開分類與帳戶明細</span>
             </div>
 
             <div className="monthly-history-list">
-              {yearlyMonthlyBreakdown.map(item => (
-                <div
-                  key={item.monthStr}
-                  className={`month-history-row ${item.monthIndex === viewMonth ? 'selected-month-row' : ''}`}
-                  onClick={() => setViewMonth(item.monthIndex)}
-                >
-                  <div className="mh-left">
-                    <span className="mh-month-name">{item.monthName}</span>
-                    <span className="mh-count">{item.count} 筆紀錄</span>
-                  </div>
-                  <div className="mh-right">
-                    <div className="mh-amount-pair">
-                      <span className="mh-expense">支 {formatRaw(item.expense)}</span>
-                      <span className="mh-income">收 {formatRaw(item.income)}</span>
+              {yearlyMonthlyBreakdown.map(item => {
+                const isRowExpanded = expandedMonthStr === item.monthStr;
+                return (
+                  <div key={item.monthStr} className="month-history-group">
+                    <div
+                      className={`month-history-row ${item.monthIndex === viewMonth ? 'selected-month-row' : ''}`}
+                      onClick={() => {
+                        setViewMonth(item.monthIndex);
+                        setExpandedMonthStr(prev => prev === item.monthStr ? null : item.monthStr);
+                      }}
+                    >
+                      <div className="mh-left">
+                        <span className="mh-month-name">{item.monthName}</span>
+                        <span className="mh-count">{item.count} 筆紀錄</span>
+                      </div>
+                      <div className="mh-right">
+                        <div className="mh-amount-pair">
+                          <span className="mh-expense">支 {formatRaw(item.expense)}</span>
+                          <span className="mh-income">收 {formatRaw(item.income)}</span>
+                        </div>
+                        <span className={`mh-balance ${item.balance >= 0 ? 'text-success' : 'text-danger'}`}>
+                          {item.balance >= 0 ? '+' : ''}{formatMoney(item.balance)}
+                        </span>
+                        <span className="mh-expand-icon" aria-label={isRowExpanded ? '收合' : '展開'}>
+                          {isRowExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </span>
+                      </div>
                     </div>
-                    <span className={`mh-balance ${item.balance >= 0 ? 'text-success' : 'text-danger'}`}>
-                      {item.balance >= 0 ? '+' : ''}{formatMoney(item.balance)}
-                    </span>
+
+                    {isRowExpanded && expandedRowReport && (
+                      <div className="month-row-drilldown-container">
+                        <MonthDrilldownContent
+                          report={expandedRowReport}
+                          categoryIcons={categoryIcons}
+                        />
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </>
@@ -225,7 +471,6 @@ export default function AnalysisPage() {
       {/* ── Mode 2: 年度分析 ── */}
       {analysisMode === 'year' && (
         <>
-          {/* Card 1: 年度總計 */}
           <div className="analysis-card">
             <div className="analysis-card-header">
               <span className="card-title-main">年度總計 - {viewYear} 年</span>
@@ -260,7 +505,6 @@ export default function AnalysisPage() {
             </div>
           </div>
 
-          {/* Card 2: 歷年結餘匯總列表 */}
           <div className="analysis-card">
             <div className="analysis-card-header">
               <span className="card-title-main">歷年收支結餘概覽</span>

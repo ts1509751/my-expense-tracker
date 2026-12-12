@@ -9,6 +9,8 @@ export function generateBackupPayload({
   investments = [],
   categories = [],
   categoryIcons = {},
+  subCategories = {},
+  disabledCategories = [],
   budgets = {},
   creditCards = [],
   accounts = [],
@@ -56,6 +58,8 @@ export function generateBackupPayload({
       userBudget: {
         categories,
         categoryIcons,
+        subCategories,
+        disabledCategories,
         budgets,
         creditCards,
         accounts,
@@ -144,6 +148,8 @@ export async function parseAndValidateBackup(file) {
             userBudget: parsed.data?.userBudget || {
               categories: parsed.categories || [],
               categoryIcons: parsed.categoryIcons || {},
+              subCategories: parsed.subCategories || {},
+              disabledCategories: parsed.disabledCategories || [],
               budgets: parsed.budgets || {},
               creditCards: parsed.creditCards || [],
               accounts: parsed.accounts || [],
@@ -300,6 +306,8 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
     await setDoc(budgetDocRef, {
       categories: userBudget.categories || [],
       categoryIcons: userBudget.categoryIcons || {},
+      subCategories: userBudget.subCategories || {},
+      disabledCategories: userBudget.disabledCategories || [],
       budgets: userBudget.budgets || {},
       creditCards: userBudget.creditCards || [],
       accounts: userBudget.accounts || [],
@@ -314,6 +322,11 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
 
     const mergedCategories = Array.from(new Set([...(currentData.categories || []), ...(userBudget.categories || [])]));
     const mergedCategoryIcons = { ...(currentData.categoryIcons || {}), ...(userBudget.categoryIcons || {}) };
+    const mergedSubCategories = { ...(currentData.subCategories || {}) };
+    Object.entries(userBudget.subCategories || {}).forEach(([parent, subs]) => {
+      mergedSubCategories[parent] = Array.from(new Set([...(mergedSubCategories[parent] || []), ...(Array.isArray(subs) ? subs : [])]));
+    });
+    const mergedDisabledCategories = Array.from(new Set([...(currentData.disabledCategories || []), ...(userBudget.disabledCategories || [])]));
     const mergedBudgets = { ...(currentData.budgets || {}), ...(userBudget.budgets || {}) };
 
     // Merge credit cards by name
@@ -344,6 +357,8 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
     await setDoc(budgetDocRef, {
       categories: mergedCategories,
       categoryIcons: mergedCategoryIcons,
+      subCategories: mergedSubCategories,
+      disabledCategories: mergedDisabledCategories,
       budgets: mergedBudgets,
       creditCards: mergedCards,
       accounts: mergedBankAccounts,

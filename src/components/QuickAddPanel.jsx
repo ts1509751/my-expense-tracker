@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useExpense } from '../context/ExpenseContext';
-import { getCategoryIcon, POPULAR_ICONS } from '../utils/categories';
+import { getCategoryIcon, POPULAR_ICONS, parseCategoryPath, formatSubCategoryKey } from '../utils/categories';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { parseNaturalLanguageInput } from '../utils/nlpParser';
 import { safeEvaluateExpression } from '../utils/calc';
+import { findPotentialDuplicate, getTransactionAccountLabel } from '../utils/duplicateCheck';
 import { Plus, X, Calendar, CreditCard, Banknote, Smile, Sparkles, Check, Send, Calculator, AlertTriangle, Landmark, Smartphone, ArrowLeftRight } from 'lucide-react';
 import CategoryModal from './CategoryModal';
 import CreditCardModal from './CreditCardModal';
@@ -15,14 +16,20 @@ const formatRaw = (n) =>
 export default function QuickAddPanel({ onClose }) {
   const {
     categories,
+    activeCategories,
+    subCategories,
+    disabledCategories,
     categoryIcons,
     addCategory,
+    addSubCategory,
     addTransaction,
     transactions,
     creditCards,
     cardUsageMap,
     accounts,
   } = useExpense();
+
+  const selectableCategories = activeCategories.length > 0 ? activeCategories : categories;
 
   const bankAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'bank'), [accounts]);
   const ewalletAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'ewallet'), [accounts]);
@@ -59,7 +66,22 @@ export default function QuickAddPanel({ onClose }) {
   const [selectedCardId, setSelectedCardId] = useState(creditCards[0]?.id || '');
   const [selectedBankId, setSelectedBankId] = useState(() => (accounts || []).find(a => a.type === 'bank')?.id || '');
   const [selectedEwalletId, setSelectedEwalletId] = useState(() => (accounts || []).find(a => a.type === 'ewallet')?.id || '');
-  const [selectedCategory, setSelectedCategory] = useState(categories[0] || '');
+  const [selectedCategory, setSelectedCategory] = useState(() => selectableCategories[0] || categories[0] || '');
+
+  // Inline subcategory creation state
+  const [isAddingSubCat, setIsAddingSubCat] = useState(false);
+  const [newSubCatName, setNewSubCatName] = useState('');
+
+  const { parent: selectedParentCat } = useMemo(
+    () => parseCategoryPath(selectedCategory),
+    [selectedCategory]
+  );
+
+  const activeSubCatsForParent = useMemo(() => {
+    if (!selectedParentCat) return [];
+    const list = Array.isArray(subCategories?.[selectedParentCat]) ? subCategories[selectedParentCat] : [];
+    return list.filter(s => !(disabledCategories || []).includes(formatSubCategoryKey(selectedParentCat, s)));
+  }, [selectedParentCat, subCategories, disabledCategories]);
 
   // Transfer states
   const [fromAccountKey, setFromAccountKey] = useState(() => {
@@ -317,37 +339,22 @@ export default function QuickAddPanel({ onClose }) {
   }, [amount, showCalculator, showCategoryModal, showCreditCardModal, showAccountModal, duplicateWarning, onClose, type, selectedCategory, description, date, paymentMethod, selectedCardId, selectedBankId, selectedEwalletId, fromAccountKey, toAccountKey]);
 
   const checkDuplicate = (candidate) => {
-    const now = Date.now();
-    const THIRTY_SECONDS = 30 * 1000;
+    return findPotentialDuplicate(
+      candidate,
+      transactions || [],
+      lastRecordedRef.current?.tx || null
+    );
+  };
 
-    const isSame = (a, b) => {
-      const sameType = a.type === b.type;
-      const sameAmount = Number(a.amount) === Number(b.amount);
-      const sameCategory = a.category === b.category;
-      const sameDesc = (a.description || '').trim() === (b.description || '').trim();
-      if (a.type === 'transfer') {
-        return sameType && sameAmount && sameDesc && a.fromAccountId === b.fromAccountId && a.toAccountId === b.toAccountId;
-      }
-      return sameType && sameAmount && sameCategory && sameDesc;
-    };
-
-    // 1. Check in-memory ref
-    if (lastRecordedRef.current) {
-      const { time, tx } = lastRecordedRef.current;
-      if (now - time < THIRTY_SECONDS && isSame(tx, candidate)) {
-        return tx;
-      }
+  const handleAddSubCategoryInline = async () => {
+    const trimmed = newSubCatName.trim();
+    if (!trimmed || !selectedParentCat) return;
+    const fullKey = await addSubCategory(selectedParentCat, trimmed);
+    if (fullKey) {
+      setSelectedCategory(fullKey);
     }
-
-    // 2. Check context transactions
-    const match = (transactions || []).find(t => {
-      if (!t.createdAt) return false;
-      const isWithin30s = (now - t.createdAt) < THIRTY_SECONDS;
-      if (!isWithin30s) return false;
-      return isSame(t, candidate);
-    });
-
-    return match || null;
+    setNewSubCatName('');
+    setIsAddingSubCat(false);
   };
 
   const executeAddTransaction = async (payload) => {
@@ -437,10 +444,13 @@ export default function QuickAddPanel({ onClose }) {
         accountNameToSave = matched ? matched.name : '電子支付';
       }
 
+      const { parent: catParent, sub: catSub } = parseCategoryPath(selectedCategory);
+
       payload = {
         type,
         amount: Number(finalAmount),
         category: selectedCategory,
+        ...(catSub ? { parentCategory: catParent, subCategory: catSub } : {}),
         description: description.trim(),
         date: date || today,
         paymentMethod,
@@ -452,9 +462,13 @@ export default function QuickAddPanel({ onClose }) {
     }
 
     if (!force) {
-      const dup = checkDuplicate(payload);
-      if (dup) {
-        setDuplicateWarning({ candidate: payload, duplicate: dup });
+      const dupMatch = checkDuplicate(payload);
+      if (dupMatch) {
+        setDuplicateWarning({
+          candidate: payload,
+          duplicate: dupMatch.duplicate,
+          reason: dupMatch.reason,
+        });
         return;
       }
     }
@@ -516,9 +530,13 @@ export default function QuickAddPanel({ onClose }) {
     };
 
     if (!force) {
-      const dup = checkDuplicate(payload);
-      if (dup) {
-        setDuplicateWarning({ candidate: payload, duplicate: dup });
+      const dupMatch = checkDuplicate(payload);
+      if (dupMatch) {
+        setDuplicateWarning({
+          candidate: payload,
+          duplicate: dupMatch.duplicate,
+          reason: dupMatch.reason,
+        });
         return;
       }
     }
@@ -1090,13 +1108,16 @@ export default function QuickAddPanel({ onClose }) {
             {...dragProps}
             title="可使用滑鼠左右拖曳或滑動查看更多分類"
           >
-            {categories.map(cat => (
+            {selectableCategories.map(cat => (
               <button
                 key={cat}
                 type="button"
-                className={`cat-pill ${selectedCategory === cat ? 'active' : ''}`}
+                className={`cat-pill ${selectedParentCat === cat ? 'active' : ''}`}
                 onClick={() => {
-                  if (!hasMoved()) setSelectedCategory(cat);
+                  if (!hasMoved()) {
+                    setSelectedCategory(cat);
+                    setIsAddingSubCat(false);
+                  }
                 }}
               >
                 <span className="cat-icon">{getCategoryIcon(cat, categoryIcons)}</span>
@@ -1119,13 +1140,91 @@ export default function QuickAddPanel({ onClose }) {
               onClick={() => {
                 if (!hasMoved()) setShowCategoryModal(true);
               }}
-              title="管理與修改現有分類圖示"
+              title="管理與修改現有分類、子分類與圖示"
             >
               <span className="cat-icon">⚙️</span>
               <span className="cat-name">管理</span>
             </button>
           </div>
         ))}
+
+        {/* 4b. 子分類選擇列（選中主分類時可選其子分類或快速新增） */}
+        {type !== 'transfer' && !isAddingCat && selectedParentCat && (
+          <div className="subcat-picker-bar">
+            {isAddingSubCat ? (
+              <div className="subcat-inline-add">
+                <span className="subcat-inline-prefix">{selectedParentCat} &gt;</span>
+                <input
+                  className="panel-input"
+                  style={{ flex: 1, padding: '0.4rem 0.65rem', fontSize: '0.84rem' }}
+                  placeholder="輸入子分類名稱 (如: 生活用品、電信費)"
+                  value={newSubCatName}
+                  onChange={e => setNewSubCatName(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && handleAddSubCategoryInline()}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  className="btn-blue"
+                  style={{ padding: '0.4rem 0.7rem', fontSize: '0.82rem' }}
+                  onClick={handleAddSubCategoryInline}
+                  disabled={!newSubCatName.trim()}
+                >
+                  新增
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ padding: '0.4rem 0.55rem', fontSize: '0.82rem' }}
+                  onClick={() => { setIsAddingSubCat(false); setNewSubCatName(''); }}
+                >
+                  取消
+                </button>
+              </div>
+            ) : activeSubCatsForParent.length > 0 ? (
+              <div className="subcat-chips-row">
+                <span className="subcat-row-label">子分類：</span>
+                <button
+                  type="button"
+                  className={`subcat-chip ${selectedCategory === selectedParentCat ? 'active' : ''}`}
+                  onClick={() => setSelectedCategory(selectedParentCat)}
+                >
+                  {selectedParentCat} (不細分)
+                </button>
+                {activeSubCatsForParent.map(sub => {
+                  const fullKey = formatSubCategoryKey(selectedParentCat, sub);
+                  return (
+                    <button
+                      key={fullKey}
+                      type="button"
+                      className={`subcat-chip ${selectedCategory === fullKey ? 'active' : ''}`}
+                      onClick={() => setSelectedCategory(fullKey)}
+                    >
+                      {sub}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="subcat-chip add-sub"
+                  onClick={() => setIsAddingSubCat(true)}
+                >
+                  ＋ 子分類
+                </button>
+              </div>
+            ) : (
+              <div className="subcat-chips-row">
+                <button
+                  type="button"
+                  className="subcat-chip add-sub"
+                  onClick={() => setIsAddingSubCat(true)}
+                >
+                  ＋ 為「{selectedParentCat}」新增子分類
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 5. 備註 */}
         <div className="panel-desc-row">
@@ -1193,18 +1292,22 @@ export default function QuickAddPanel({ onClose }) {
         onClose={() => setShowCreditCardModal(false)}
       />
 
-      {/* ── 防止 30 秒內重複記帳提示對話框 ── */}
+      {/* ── 防重複記帳提醒對話框（存檔前檢查同日期/同金額/同帳戶或備註相似） ── */}
       {duplicateWarning && (
         <div className="duplicate-modal-overlay" onClick={() => setDuplicateWarning(null)}>
           <div className="confirm-delete-sheet duplicate-warning-sheet" onClick={e => e.stopPropagation()}>
             <div className="confirm-delete-icon duplicate-warning-icon">
               <AlertTriangle size={28} />
             </div>
-            <h3 className="confirm-delete-title">發現可能重複記帳</h3>
-            <p className="confirm-delete-desc" style={{ marginBottom: '1rem' }}>
-              系統偵測到您在 <strong>30 秒內</strong> 剛記錄過完全相同的一筆交易：
+            <h3 className="confirm-delete-title">發現疑似重複紀錄</h3>
+            <p className="confirm-delete-desc" style={{ marginBottom: '0.85rem' }}>
+              帳本中已存在一筆<strong>{duplicateWarning.reason || '同日期、同金額、同帳戶'}</strong>的紀錄：
             </p>
             <div className="duplicate-candidate-card">
+              <div className="dup-field-row">
+                <span className="dup-field-label">日期</span>
+                <span className="dup-field-val">{duplicateWarning.duplicate?.date || duplicateWarning.candidate.date}</span>
+              </div>
               <div className="dup-field-row">
                 <span className="dup-field-label">類型</span>
                 <span className={`dup-field-val ${duplicateWarning.candidate.type}`}>
@@ -1218,31 +1321,30 @@ export default function QuickAddPanel({ onClose }) {
               <div className="dup-field-row">
                 <span className="dup-field-label">金額</span>
                 <span className="dup-field-val amount">
-                  NT$ {formatRaw(duplicateWarning.candidate.amount)}
+                  NT$ {formatRaw(duplicateWarning.duplicate?.amount ?? duplicateWarning.candidate.amount)}
                 </span>
               </div>
-              {duplicateWarning.candidate.type === 'transfer' ? (
-                <div className="dup-field-row">
-                  <span className="dup-field-label">流向</span>
-                  <span className="dup-field-val">
-                    {duplicateWarning.candidate.fromAccountName} → {duplicateWarning.candidate.toAccountName}
-                  </span>
-                </div>
-              ) : (
+              <div className="dup-field-row">
+                <span className="dup-field-label">帳戶</span>
+                <span className="dup-field-val">
+                  {getTransactionAccountLabel(duplicateWarning.duplicate || duplicateWarning.candidate, { accounts, creditCards })}
+                </span>
+              </div>
+              {duplicateWarning.candidate.type !== 'transfer' && (
                 <div className="dup-field-row">
                   <span className="dup-field-label">分類</span>
-                  <span className="dup-field-val">{duplicateWarning.candidate.category}</span>
+                  <span className="dup-field-val">{duplicateWarning.duplicate?.category || duplicateWarning.candidate.category}</span>
                 </div>
               )}
-              {duplicateWarning.candidate.description && (
+              {(duplicateWarning.duplicate?.description || duplicateWarning.candidate.description) && (
                 <div className="dup-field-row">
-                  <span className="dup-field-label">備註</span>
-                  <span className="dup-field-val">{duplicateWarning.candidate.description}</span>
+                  <span className="dup-field-label">既有備註</span>
+                  <span className="dup-field-val">{duplicateWarning.duplicate?.description || '（無備註）'}</span>
                 </div>
               )}
             </div>
             <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '1.25rem' }}>
-              請問您是否仍要再次記錄這筆相同交易？
+              請問您還是要存這筆紀錄，還是取消？
             </p>
             <div className="confirm-delete-actions">
               <button
@@ -1261,7 +1363,7 @@ export default function QuickAddPanel({ onClose }) {
                   await executeAddTransaction(toAdd);
                 }}
               >
-                確認仍要記錄
+                還是要存
               </button>
             </div>
           </div>

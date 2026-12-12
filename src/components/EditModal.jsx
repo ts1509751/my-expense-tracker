@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
-import { getCategoryIcon } from '../utils/categories';
+import { getCategoryIcon, parseCategoryPath, formatSubCategoryKey } from '../utils/categories';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { CreditCard, Banknote, Landmark, Smartphone, ArrowLeftRight } from 'lucide-react';
 
 export default function EditModal({ transaction, onClose }) {
-  const { updateTransaction, categories, categoryIcons, creditCards, cardUsageMap, accounts } = useExpense();
+  const { updateTransaction, categories, activeCategories, subCategories, disabledCategories, categoryIcons, creditCards, cardUsageMap, accounts } = useExpense();
 
   const bankAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'bank'), [accounts]);
   const ewalletAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'ewallet'), [accounts]);
@@ -91,7 +91,8 @@ export default function EditModal({ transaction, onClose }) {
 
     const finalCategory = form.category && form.category !== '轉帳' && form.category !== '繳卡費'
       ? form.category
-      : (categories[0] || '生活');
+      : (activeCategories[0] || categories[0] || '生活');
+    const { parent: catParent, sub: catSub } = parseCategoryPath(finalCategory);
 
     let cardName = null;
     let cardIdToSave = null;
@@ -116,6 +117,8 @@ export default function EditModal({ transaction, onClose }) {
       type: form.type,
       amount: Number(form.amount),
       category: finalCategory,
+      parentCategory: catSub ? catParent : null,
+      subCategory: catSub || null,
       description: form.description || '',
       date: form.date,
       paymentMethod: form.paymentMethod || 'cash',
@@ -319,29 +322,73 @@ export default function EditModal({ transaction, onClose }) {
               )}
             </div>
 
-            {/* Category pills with drag-to-scroll */}
-            <div className="modal-field">
-              <label className="modal-label">分類</label>
-              <div
-                className={`category-scroll ${isDragging ? 'is-dragging' : ''}`}
-                {...dragProps}
-                title="可使用滑鼠按住左右拖曳或滾動滾輪"
-              >
-                {categories.map(cat => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`cat-pill ${form.category === cat ? 'active' : ''}`}
-                    onClick={() => {
-                      if (!hasMoved()) setForm(f => ({ ...f, category: cat }));
-                    }}
+            {/* Category & Subcategory pills with drag-to-scroll */}
+            {(() => {
+              const { parent: curParent, sub: curSub } = parseCategoryPath(form.category || '');
+              const baseParents = activeCategories.length > 0 ? activeCategories : categories;
+              // Keep original parent visible even if it was disabled so old records stay intact
+              const parentOptions = curParent && !baseParents.includes(curParent)
+                ? [curParent, ...baseParents]
+                : baseParents;
+              const rawSubs = curParent && Array.isArray(subCategories?.[curParent]) ? subCategories[curParent] : [];
+              const subOptions = rawSubs.filter(s => {
+                const fk = formatSubCategoryKey(curParent, s);
+                return !(disabledCategories || []).includes(fk) || form.category === fk;
+              });
+              if (curSub && !subOptions.includes(curSub)) {
+                subOptions.unshift(curSub);
+              }
+
+              return (
+                <div className="modal-field">
+                  <label className="modal-label">分類</label>
+                  <div
+                    className={`category-scroll ${isDragging ? 'is-dragging' : ''}`}
+                    {...dragProps}
+                    title="可使用滑鼠按住左右拖曳或滾動滾輪"
                   >
-                    <span className="cat-icon">{getCategoryIcon(cat, categoryIcons)}</span>
-                    <span className="cat-name">{cat}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+                    {parentOptions.map(cat => (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`cat-pill ${curParent === cat ? 'active' : ''}`}
+                        onClick={() => {
+                          if (!hasMoved()) setForm(f => ({ ...f, category: cat }));
+                        }}
+                      >
+                        <span className="cat-icon">{getCategoryIcon(cat, categoryIcons)}</span>
+                        <span className="cat-name">{cat}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {curParent && subOptions.length > 0 && (
+                    <div className="subcat-chips-row" style={{ marginTop: '0.5rem' }}>
+                      <span className="subcat-row-label">子分類：</span>
+                      <button
+                        type="button"
+                        className={`subcat-chip ${form.category === curParent ? 'active' : ''}`}
+                        onClick={() => setForm(f => ({ ...f, category: curParent }))}
+                      >
+                        {curParent} (不細分)
+                      </button>
+                      {subOptions.map(sub => {
+                        const fk = formatSubCategoryKey(curParent, sub);
+                        return (
+                          <button
+                            key={fk}
+                            type="button"
+                            className={`subcat-chip ${form.category === fk ? 'active' : ''}`}
+                            onClick={() => setForm(f => ({ ...f, category: fk }))}
+                          >
+                            {sub}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </>
         )}
 
