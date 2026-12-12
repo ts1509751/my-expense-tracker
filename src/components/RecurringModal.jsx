@@ -248,7 +248,9 @@ export default function RecurringModal({ isOpen, onClose }) {
         <div className="recurring-summary-banner">
           <div>
             <div className="banner-sub">每月固定支出折算總計</div>
-            <div className="banner-num">NT$ {formatRaw(monthlyFixedTotal)}</div>
+            <div className={`banner-num tabular-nums ${monthlyFixedTotal > 0 ? 'num-neg' : ''}`}>
+              {monthlyFixedTotal > 0 ? '-' : ''}NT$ {formatRaw(monthlyFixedTotal)}
+            </div>
           </div>
           <div className="banner-badge">
             {recurringExpenses.filter(r => r.active !== false).length} 筆項目啟用中
@@ -276,12 +278,12 @@ export default function RecurringModal({ isOpen, onClose }) {
                     type="button"
                     className={`type-btn ${type === 'expense' ? 'active-expense' : ''}`}
                     onClick={() => setType('expense')}
-                  >💸 定期支出</button>
+                  >定期支出</button>
                   <button
                     type="button"
                     className={`type-btn ${type === 'income' ? 'active-income' : ''}`}
                     onClick={() => setType('income')}
-                  >💵 定期收入 (如薪水)</button>
+                  >定期收入 (如薪水)</button>
                 </div>
               </div>
 
@@ -337,7 +339,7 @@ export default function RecurringModal({ isOpen, onClose }) {
                     style={{ fontSize: '0.8rem', padding: '0.55rem 0.25rem' }}
                     onClick={() => setFrequency('monthly')}
                   >
-                    📅 每月
+                    每月
                   </button>
                   <button
                     type="button"
@@ -345,7 +347,7 @@ export default function RecurringModal({ isOpen, onClose }) {
                     style={{ fontSize: '0.8rem', padding: '0.55rem 0.25rem' }}
                     onClick={() => setFrequency('bimonthly')}
                   >
-                    🔁 每兩個月
+                    每兩個月
                   </button>
                   <button
                     type="button"
@@ -353,7 +355,7 @@ export default function RecurringModal({ isOpen, onClose }) {
                     style={{ fontSize: '0.8rem', padding: '0.55rem 0.25rem' }}
                     onClick={() => setFrequency('yearly')}
                   >
-                    🗓️ 每年
+                    每年
                   </button>
                 </div>
               </div>
@@ -643,7 +645,7 @@ export default function RecurringModal({ isOpen, onClose }) {
                     </div>
 
                     <div className="rec-amount-col">
-                      <div className={`rec-amount ${item.type === 'income' ? 'income' : 'expense'}`}>
+                      <div className={`rec-amount tabular-nums ${item.type === 'income' ? 'num-pos' : 'num-neg'}`}>
                         {item.type === 'income' ? '+' : '-'}NT$ {formatRaw(item.amount)}
                       </div>
 

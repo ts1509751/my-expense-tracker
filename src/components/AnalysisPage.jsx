@@ -2,8 +2,9 @@ import { useState, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
 import { useInvestment } from '../context/InvestmentContext';
 import { getCategoryIcon } from '../utils/categories';
-import { buildMonthlyDrilldown } from '../utils/monthlyReport';
-import { formatAmount as formatRaw, formatTwdDollar as formatMoney } from '../utils/formatters';
+import { getCategoryColor } from '../utils/categoryColors';
+import { buildMonthlyDrilldown, isInvestmentCategory, resolveAccountSummaryInfo } from '../utils/monthlyReport';
+import { formatAmount as formatRaw, formatTwdDollar as formatMoney, round2 } from '../utils/formatters';
 import BudgetModal from './BudgetModal';
 import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
@@ -27,8 +28,8 @@ function MonthDrilldownContent({ report, categoryIcons }) {
             消費小計 NT$ {formatRaw(report.consumptionTotal)}
           </span>
           {report.prevConsumptionTotal > 0 && report.consumptionDiff !== 0 && (
-            <span className={`drilldown-mom-badge ${report.consumptionDiff > 0 ? 'up' : 'down'}`}>
-              較上月 {report.consumptionDiff > 0 ? '+' : ''}NT$ {formatRaw(report.consumptionDiff)}
+            <span className={`drilldown-mom-badge tabular-nums ${report.consumptionDiff > 0 ? 'pos' : 'neg'}`}>
+              較上月 {report.consumptionDiff > 0 ? '+' : '-'}NT$ {formatRaw(Math.abs(report.consumptionDiff))}
               {report.consumptionDiffPercent !== null ? ` (${report.consumptionDiff > 0 ? '+' : ''}${report.consumptionDiffPercent}%)` : ''}
             </span>
           )}
@@ -41,10 +42,10 @@ function MonthDrilldownContent({ report, categoryIcons }) {
         </div>
       ) : (
         <>
-          {/* Section 1: Top 3 Category Changes vs Previous Month */}
+          {/* Section 1: Top 3 Category Changes vs Previous Month (Gold / Silver / Bronze left borders) */}
           <div className="drilldown-section">
             <div className="drilldown-section-title">
-              📊 與上月（{report.prevMonthStr}）相比：增減最多的前三個分類
+              與上月（{report.prevMonthStr}）相比：增減最多的前三個分類
             </div>
             {report.topCategoryChanges.length === 0 ? (
               <div className="drilldown-muted-hint">與上月相比各分類金額無變動</div>
@@ -52,21 +53,22 @@ function MonthDrilldownContent({ report, categoryIcons }) {
               <div className="mom-top3-grid">
                 {report.topCategoryChanges.map((item, idx) => {
                   const isUp = item.diff > 0;
+                  const rankClasses = ['rank-gold', 'rank-silver', 'rank-bronze'];
                   return (
-                    <div key={item.category} className={`mom-change-card ${isUp ? 'up' : 'down'}`}>
+                    <div key={item.category} className={`mom-change-card ${rankClasses[idx] || ''}`}>
                       <div className="mom-card-top">
-                        <span className="mom-rank-badge">#{idx + 1}</span>
+                        <span className={`mom-rank-badge ${rankClasses[idx] || ''}`}>#{idx + 1}</span>
                         <span className="mom-cat-label">
                           {getCategoryIcon(item.category, categoryIcons)} {item.category}
                         </span>
                       </div>
-                      <div className={`mom-diff-val ${isUp ? 'text-danger' : 'text-success'}`}>
+                      <div className={`mom-diff-val tabular-nums ${isUp ? 'num-pos' : 'num-neg'}`}>
                         {isUp ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
                         <span>
                           {isUp ? '+' : '-'}NT$ {formatRaw(Math.abs(item.diff))}
                         </span>
                       </div>
-                      <div className="mom-prev-cur">
+                      <div className="mom-prev-cur tabular-nums">
                         上月 ${formatRaw(item.prevAmount)} → 本月 ${formatRaw(item.currentAmount)}
                       </div>
                     </div>
@@ -76,13 +78,15 @@ function MonthDrilldownContent({ report, categoryIcons }) {
             )}
           </div>
 
-          {/* Section 2: Category Amount & Share */}
+          {/* Section 2: Category Amount & Share (each category uses its own deterministic color) */}
           <div className="drilldown-section">
             <div className="drilldown-section-title">
-              🏷️ 各分類金額與佔比（共 {report.categoryBreakdown.length} 類）
+              各分類金額與佔比（共 {report.categoryBreakdown.length} 類）
             </div>
             <div className="drilldown-bars-list">
-              {report.categoryBreakdown.map(item => (
+              {report.categoryBreakdown.map((item, idx) => {
+                const catColor = getCategoryColor(item.category, idx);
+                return (
                 <div key={item.category} className="drilldown-bar-row">
                   <div className="drilldown-bar-top">
                     <div className="drilldown-bar-name">
@@ -91,43 +95,43 @@ function MonthDrilldownContent({ report, categoryIcons }) {
                       <span className="drilldown-count-tag">{item.count} 筆</span>
                     </div>
                     <div className="drilldown-bar-nums">
-                      <span className="drilldown-amt">NT$ {formatRaw(item.amount)}</span>
-                      <span className="drilldown-pct">{item.percent}%</span>
+                      <span className="drilldown-amt tabular-nums">NT$ {formatRaw(item.amount)}</span>
+                      <span className="drilldown-pct tabular-nums" style={{ color: catColor }}>{item.percent}%</span>
                     </div>
                   </div>
                   <div className="drilldown-progress-track">
                     <div
                       className="drilldown-progress-fill"
-                      style={{ width: `${Math.min(100, item.percent)}%` }}
+                      style={{ width: `${Math.min(100, item.percent)}%`, background: catColor }}
                     />
                   </div>
                   {item.diff !== 0 && (
-                    <div className={`drilldown-sub-diff ${item.diff > 0 ? 'up' : 'down'}`}>
+                    <div className={`drilldown-sub-diff tabular-nums ${item.diff > 0 ? 'num-pos' : 'num-neg'}`}>
                       較上月 {item.diff > 0 ? '+' : '-'}NT$ {formatRaw(Math.abs(item.diff))}
                       {item.prevAmount === 0 ? '（上月無紀錄）' : ''}
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
           {/* Section 3: Account Subtotals */}
           <div className="drilldown-section">
             <div className="drilldown-section-title">
-              🏦 各帳戶支出小計
+              各帳戶支出小計
             </div>
             <div className="drilldown-account-grid">
               {report.accountBreakdown.map(acc => (
                 <div key={acc.key} className="drilldown-account-chip">
                   <div className="drilldown-acc-left">
-                    <span className="drilldown-acc-icon">{acc.icon}</span>
                     <div>
                       <div className="drilldown-acc-name">{acc.label}</div>
                       <div className="drilldown-acc-count">{acc.count} 筆 · {acc.percent}%</div>
                     </div>
                   </div>
-                  <div className="drilldown-acc-amt">NT$ {formatRaw(acc.amount)}</div>
+                  <div className="drilldown-acc-amt tabular-nums">NT$ {formatRaw(acc.amount)}</div>
                 </div>
               ))}
             </div>
@@ -143,7 +147,7 @@ function MonthDrilldownContent({ report, categoryIcons }) {
             className="drilldown-separated-toggle"
             onClick={() => setShowSeparated(prev => !prev)}
           >
-            <span>📌 另計項目：轉帳與投資（不混入消費分類佔比）</span>
+            <span>另計項目：轉帳與投資（不混入消費分類佔比）</span>
             {showSeparated ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
 
@@ -151,8 +155,8 @@ function MonthDrilldownContent({ report, categoryIcons }) {
             <div className="drilldown-separated-grid">
               {report.transfers.count > 0 && (
                 <div className="separated-item-card transfer">
-                  <div className="sep-title">🔄 轉帳與繳卡費（不算收入也不算支出）</div>
-                  <div className="sep-val">NT$ {formatRaw(report.transfers.total)}</div>
+                  <div className="sep-title">轉帳與繳卡費（不算收入也不算支出）</div>
+                  <div className="sep-val tabular-nums">NT$ {formatRaw(report.transfers.total)}</div>
                   <div className="sep-sub">
                     共 {report.transfers.count} 筆
                     {report.transfers.normalTransferCount > 0 ? ` · 帳戶互轉 ${report.transfers.normalTransferCount} 筆 ($${formatRaw(report.transfers.normalTransferTotal)})` : ''}
@@ -163,8 +167,8 @@ function MonthDrilldownContent({ report, categoryIcons }) {
 
               {report.investments.hasAny && (
                 <div className="separated-item-card investment">
-                  <div className="sep-title">📈 當月投資紀錄（不計入消費支出）</div>
-                  <div className="sep-val">
+                  <div className="sep-title">當月投資紀錄（不計入消費支出）</div>
+                  <div className="sep-val tabular-nums">
                     {report.investments.invBuyCount > 0 && (
                       <span>
                         買進 NT$ {formatRaw(report.investments.invBuyTwd)}
@@ -212,6 +216,7 @@ export default function AnalysisPage() {
     yearlyIncome,
     yearlyExpense,
     yearlyBalance,
+    yearlyTransactions,
     yearlyMonthlyBreakdown,
     allYearsSummary,
     transactions,
@@ -243,6 +248,29 @@ export default function AnalysisPage() {
       creditCards,
     });
   }, [expandedMonthStr, transactions, investments, accounts, creditCards]);
+
+  // Yearly account breakdown (consumption expenses only, excluding transfers & investments)
+  const yearlyAccountBreakdown = useMemo(() => {
+    const consumption = (yearlyTransactions || []).filter(
+      t => t.type === 'expense' && !isInvestmentCategory(t.category)
+    );
+    const total = round2(consumption.reduce((s, t) => s + (Number(t.amount) || 0), 0));
+    const accMap = {};
+    consumption.forEach(t => {
+      const info = resolveAccountSummaryInfo(t, { accounts, creditCards });
+      if (!accMap[info.key]) {
+        accMap[info.key] = { ...info, amount: 0, count: 0 };
+      }
+      accMap[info.key].amount = round2(accMap[info.key].amount + (Number(t.amount) || 0));
+      accMap[info.key].count += 1;
+    });
+    return Object.values(accMap)
+      .map(item => ({
+        ...item,
+        percent: total > 0 ? Math.round((item.amount / total) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [yearlyTransactions, accounts, creditCards]);
 
   // Circular gauge calculations
   const radius = 42;
@@ -297,15 +325,15 @@ export default function AnalysisPage() {
             <div className="analysis-stats-row">
               <div className="stats-col">
                 <span className="stats-label">支出</span>
-                <span className="stats-val expense-val tabular-nums">{formatRaw(expense)}</span>
+                <span className={`stats-val tabular-nums ${expense > 0 ? 'num-neg' : ''}`}>{formatRaw(expense)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">收入</span>
-                <span className="stats-val income-val tabular-nums">{formatRaw(income)}</span>
+                <span className={`stats-val tabular-nums ${income > 0 ? 'num-pos' : ''}`}>{formatRaw(income)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">結餘</span>
-                <span className={`stats-val tabular-nums ${balance >= 0 ? 'balance-pos' : 'balance-neg'}`}>
+                <span className={`stats-val tabular-nums ${balance > 0 ? 'num-pos' : balance < 0 ? 'num-neg' : ''}`}>
                   {formatRaw(balance)}
                 </span>
               </div>
@@ -347,15 +375,15 @@ export default function AnalysisPage() {
                 </div>
                 <div className="budget-detail-item">
                   <span className="b-label">支出：</span>
-                  <span className="b-val">{formatRaw(expense)}</span>
+                  <span className={`b-val tabular-nums ${expense > 0 ? 'num-neg' : ''}`}>{formatRaw(expense)}</span>
                 </div>
 
                 <div className="budget-dashed-line" />
 
                 <div className="budget-detail-item">
                   <span className="b-label">{isOverBudget ? '超支：' : '剩餘：'}</span>
-                  <span className={`b-val ${isOverBudget ? 'text-danger' : currentBudget > 0 ? 'text-success' : ''}`}>
-                    {currentBudget > 0 ? formatRaw(Math.abs(budgetRemaining)) : '0'}
+                  <span className={`b-val tabular-nums ${currentBudget > 0 ? (budgetRemaining > 0 ? 'num-pos' : budgetRemaining < 0 ? 'num-neg' : '') : ''}`}>
+                    {currentBudget > 0 ? (budgetRemaining < 0 ? `-${formatRaw(Math.abs(budgetRemaining))}` : formatRaw(budgetRemaining)) : '0'}
                   </span>
                 </div>
               </div>
@@ -434,12 +462,12 @@ export default function AnalysisPage() {
                         <span className="mh-count">{item.count} 筆紀錄</span>
                       </div>
                       <div className="mh-right">
-                        <div className="mh-amount-pair">
-                          <span className="mh-expense">支 {formatRaw(item.expense)}</span>
-                          <span className="mh-income">收 {formatRaw(item.income)}</span>
+                        <div className="mh-amount-pair tabular-nums">
+                          <span className={`mh-expense ${item.expense > 0 ? 'num-neg' : ''}`}>支 {formatRaw(item.expense)}</span>
+                          <span className={`mh-income ${item.income > 0 ? 'num-pos' : ''}`}>收 {formatRaw(item.income)}</span>
                         </div>
-                        <span className={`mh-balance tabular-nums ${item.balance >= 0 ? 'balance-pos' : 'text-danger'}`}>
-                          {item.balance >= 0 ? '+' : ''}{formatMoney(item.balance)}
+                        <span className={`mh-balance tabular-nums ${item.balance > 0 ? 'num-pos' : item.balance < 0 ? 'num-neg' : ''}`}>
+                          {item.balance > 0 ? '+' : ''}{formatMoney(item.balance)}
                         </span>
                         <span className="mh-expand-icon" aria-label={isRowExpanded ? '收合' : '展開'}>
                           {isRowExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -485,19 +513,96 @@ export default function AnalysisPage() {
             <div className="analysis-stats-row">
               <div className="stats-col">
                 <span className="stats-label">整年支出</span>
-                <span className="stats-val expense-val tabular-nums">{formatMoney(yearlyExpense)}</span>
+                <span className={`stats-val tabular-nums ${yearlyExpense > 0 ? 'num-neg' : ''}`}>{formatMoney(yearlyExpense)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">整年收入</span>
-                <span className="stats-val income-val tabular-nums">{formatMoney(yearlyIncome)}</span>
+                <span className={`stats-val tabular-nums ${yearlyIncome > 0 ? 'num-pos' : ''}`}>{formatMoney(yearlyIncome)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">整年淨結餘</span>
-                <span className={`stats-val tabular-nums ${yearlyBalance >= 0 ? 'balance-pos' : 'balance-neg'}`}>
+                <span className={`stats-val tabular-nums ${yearlyBalance > 0 ? 'num-pos' : yearlyBalance < 0 ? 'num-neg' : ''}`}>
                   {formatMoney(yearlyBalance)}
                 </span>
               </div>
             </div>
+          </div>
+
+          {/* Yearly Mode: 各月結餘列表 (比照月度分析，支援展開查看明細) */}
+          <div className="analysis-card">
+            <div className="analysis-card-header">
+              <span className="card-title-main">{viewYear} 年各月結餘</span>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>點擊月份展開明細</span>
+            </div>
+
+            <div className="monthly-history-list">
+              {yearlyMonthlyBreakdown.map(item => {
+                const isRowExpanded = expandedMonthStr === item.monthStr;
+                return (
+                  <div key={item.monthStr} className="month-history-group">
+                    <div
+                      className={`month-history-row ${item.monthIndex === viewMonth ? 'selected-month-row' : ''}`}
+                      onClick={() => {
+                        setViewMonth(item.monthIndex);
+                        setExpandedMonthStr(prev => prev === item.monthStr ? null : item.monthStr);
+                      }}
+                    >
+                      <div className="mh-left">
+                        <span className="mh-month-name">{item.monthName}</span>
+                        <span className="mh-count">{item.count} 筆紀錄</span>
+                      </div>
+                      <div className="mh-right">
+                        <div className="mh-amount-pair tabular-nums">
+                          <span className={`mh-expense ${item.expense > 0 ? 'num-neg' : ''}`}>支 {formatRaw(item.expense)}</span>
+                          <span className={`mh-income ${item.income > 0 ? 'num-pos' : ''}`}>收 {formatRaw(item.income)}</span>
+                        </div>
+                        <span className={`mh-balance tabular-nums ${item.balance > 0 ? 'num-pos' : item.balance < 0 ? 'num-neg' : ''}`}>
+                          {item.balance > 0 ? '+' : ''}{formatMoney(item.balance)}
+                        </span>
+                        <span className="mh-expand-icon" aria-label={isRowExpanded ? '收合' : '展開'}>
+                          {isRowExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isRowExpanded && expandedRowReport && (
+                      <div className="month-row-drilldown-container">
+                        <MonthDrilldownContent
+                          report={expandedRowReport}
+                          categoryIcons={categoryIcons}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Yearly Mode: 年度各帳戶支出小計 */}
+          <div className="analysis-card">
+            <div className="analysis-card-header">
+              <span className="card-title-main">{viewYear} 年各帳戶支出小計</span>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>不含轉帳與投資</span>
+            </div>
+
+            {yearlyAccountBreakdown.length === 0 ? (
+              <div className="drilldown-empty-box">{viewYear} 年尚無消費支出紀錄</div>
+            ) : (
+              <div className="drilldown-account-grid">
+                {yearlyAccountBreakdown.map(acc => (
+                  <div key={acc.key} className="drilldown-account-chip">
+                    <div className="drilldown-acc-left">
+                      <div>
+                        <div className="drilldown-acc-name">{acc.label}</div>
+                        <div className="drilldown-acc-count">{acc.count} 筆 · {acc.percent}%</div>
+                      </div>
+                    </div>
+                    <div className="drilldown-acc-amt tabular-nums num-neg">-NT$ {formatRaw(acc.amount)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="analysis-card">
@@ -521,12 +626,12 @@ export default function AnalysisPage() {
                       <span className="mh-count">累計 {y.count} 筆紀錄</span>
                     </div>
                     <div className="mh-right">
-                      <div className="mh-amount-pair">
-                        <span className="mh-expense">總支出 {formatMoney(y.expense)}</span>
-                        <span className="mh-income">總收入 {formatMoney(y.income)}</span>
+                      <div className="mh-amount-pair tabular-nums">
+                        <span className={`mh-expense ${y.expense > 0 ? 'num-neg' : ''}`}>總支出 {formatMoney(y.expense)}</span>
+                        <span className={`mh-income ${y.income > 0 ? 'num-pos' : ''}`}>總收入 {formatMoney(y.income)}</span>
                       </div>
-                      <span className={`mh-balance tabular-nums ${y.balance >= 0 ? 'balance-pos' : 'text-danger'}`} style={{ fontSize: '1.05rem' }}>
-                        {y.balance >= 0 ? '+' : ''}{formatMoney(y.balance)}
+                      <span className={`mh-balance tabular-nums ${y.balance > 0 ? 'num-pos' : y.balance < 0 ? 'num-neg' : ''}`} style={{ fontSize: '1.05rem' }}>
+                        {y.balance > 0 ? '+' : ''}{formatMoney(y.balance)}
                       </span>
                     </div>
                   </div>

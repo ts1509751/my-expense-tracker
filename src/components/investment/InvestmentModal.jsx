@@ -236,7 +236,6 @@ export default function InvestmentModal({ transaction, onClose }) {
           <div className="modal-scroll-body">
             {transaction?.fixedAmount && isDCA && (
               <div style={{ marginBottom: '1rem', background: 'var(--accent-blue-dim)', border: '1px solid var(--border-active)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span style={{ fontSize: '1.1rem' }}>💡</span>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
                   已帶入定期定額計劃：約定扣款 <strong>NT$ {formatDecimal(transaction.fixedAmount)}</strong>，可使用股數模式或金額模式完成記帳。
                 </div>
@@ -274,9 +273,9 @@ export default function InvestmentModal({ transaction, onClose }) {
           {/* Asset Type selection */}
           <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
             {[
-              { id: 'stock', label: '📈 股票' },
-              { id: 'etf', label: '📊 ETF' },
-              { id: 'fund', label: '🌱 基金' },
+              { id: 'stock', label: '股票' },
+              { id: 'etf', label: 'ETF' },
+              { id: 'fund', label: '基金' },
             ].map(t => (
               <button
                 key={t.id}
@@ -302,7 +301,7 @@ export default function InvestmentModal({ transaction, onClose }) {
                   style={{ fontSize: '0.75rem', padding: 0 }}
                   onClick={() => setShowAccountModal(true)}
                 >
-                  ⚙️ 自訂/新增
+                  自訂/新增
                 </button>
               </div>
               <select
@@ -330,7 +329,7 @@ export default function InvestmentModal({ transaction, onClose }) {
                     style={{ padding: '0.65rem 0.2rem', fontSize: '0.8rem' }}
                     onClick={() => setIsDCA(false)}
                   >
-                    🛒 單筆
+                    單筆
                   </button>
                   <button
                     type="button"
@@ -338,7 +337,7 @@ export default function InvestmentModal({ transaction, onClose }) {
                     style={{ padding: '0.65rem 0.2rem', fontSize: '0.8rem' }}
                     onClick={() => setIsDCA(true)}
                   >
-                    📅 定期定額
+                    定期定額
                   </button>
                 </div>
               ) : (
@@ -481,14 +480,14 @@ export default function InvestmentModal({ transaction, onClose }) {
                   className={`inv-seg-btn ${inputMode === 'shares' ? 'active' : ''}`}
                   onClick={() => setInputMode('shares')}
                 >
-                  📊 股數模式
+                  股數模式
                 </button>
                 <button
                   type="button"
                   className={`inv-seg-btn ${inputMode === 'amount' ? 'active' : ''}`}
                   onClick={() => setInputMode('amount')}
                 >
-                  💵 金額模式
+                  金額模式
                 </button>
               </div>
             </div>

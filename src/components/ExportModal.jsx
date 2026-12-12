@@ -140,16 +140,16 @@ export default function ExportModal({ isOpen, onClose }) {
               </div>
               <div className="export-preview-row">
                 <span className="prev-label">總支出</span>
-                <span className="prev-val tabular-nums text-danger">-{formatMoney(previewStats.expense)}</span>
+                <span className={`prev-val tabular-nums ${previewStats.expense > 0 ? 'num-neg' : ''}`}>-{formatMoney(previewStats.expense)}</span>
               </div>
               <div className="export-preview-row">
                 <span className="prev-label">總收入</span>
-                <span className="prev-val tabular-nums text-success">+{formatMoney(previewStats.income)}</span>
+                <span className={`prev-val tabular-nums ${previewStats.income > 0 ? 'num-pos' : ''}`}>+{formatMoney(previewStats.income)}</span>
               </div>
               <div className="export-preview-row" style={{ borderTop: '1px dashed var(--border)', paddingTop: '0.4rem' }}>
                 <span className="prev-label">期間結餘</span>
-                <span className={`prev-val font-bold tabular-nums ${previewStats.balance < 0 ? 'text-danger' : ''}`}>
-                  {previewStats.balance > 0 ? '+' : ''}{formatMoney(previewStats.balance)}
+                <span className={`prev-val font-bold tabular-nums ${previewStats.balance > 0 ? 'num-pos' : previewStats.balance < 0 ? 'num-neg' : ''}`}>
+                  {previewStats.balance > 0 ? '+' : previewStats.balance < 0 ? '-' : ''}{formatMoney(Math.abs(previewStats.balance))}
                 </span>
               </div>
             </div>

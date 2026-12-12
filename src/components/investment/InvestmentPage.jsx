@@ -3,7 +3,7 @@ import { useInvestment } from '../../context/InvestmentContext';
 import InvestmentModal from './InvestmentModal';
 import InvestmentAccountModal from './InvestmentAccountModal';
 import DcaPlanModal from './DcaPlanModal';
-import { Plus, Edit2, Trash2, Layers, History, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
+import { Edit2, Trash2, Layers, History, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
 import {
   round2,
   formatAmount,
@@ -70,11 +70,6 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
 
   const handleEdit = (tx) => {
     setEditingTx(tx);
-    setShowModal(true);
-  };
-
-  const handleOpenAdd = () => {
-    setEditingTx(null);
     setShowModal(true);
   };
 
@@ -193,10 +188,38 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
 
   if (loading) {
     return (
-      <div className="investment-page-container">
-        <div className="loading-screen" style={{ height: '60vh' }}>
-          <div className="spinner" />
-          <span>載入投資資料中...</span>
+      <div className="investment-page-container" aria-label="載入投資資料中">
+        <div className="skeleton-tabs-row" style={{ marginBottom: 0 }}>
+          <div className="skeleton-pill" style={{ maxWidth: 110 }} />
+          <div className="skeleton-pill" style={{ maxWidth: 130 }} />
+          <div className="skeleton-pill" style={{ maxWidth: 120 }} />
+        </div>
+        <div className="investment-hero-grid">
+          {[1, 2].map(i => (
+            <div key={i} className="desktop-card skeleton-card">
+              <div className="skeleton-row-between">
+                <div className="skeleton-line w-40" />
+                <div className="skeleton-line w-25" />
+              </div>
+              <div className="skeleton-line h-lg w-55" style={{ margin: '0.75rem 0 0.5rem' }} />
+              <div className="skeleton-line w-35" />
+            </div>
+          ))}
+        </div>
+        <div className="holdings-cards-grid">
+          {[1, 2, 3].map(i => (
+            <div key={i} className="desktop-card skeleton-card">
+              <div className="skeleton-row-between" style={{ marginBottom: '0.85rem' }}>
+                <div style={{ flex: 1 }}>
+                  <div className="skeleton-line w-55" style={{ marginBottom: '0.4rem' }} />
+                  <div className="skeleton-line w-35" />
+                </div>
+                <div className="skeleton-line w-25" />
+              </div>
+              <div className="skeleton-block-lg" />
+              <div className="skeleton-line w-100" style={{ marginTop: '0.75rem', height: 32 }} />
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -286,11 +309,11 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
               {totalRealizedPnL > 0 ? '獲利結算' : totalRealizedPnL < 0 ? '虧損結算' : '損益兩平'}
             </span>
           </div>
-          <div className={`inv-hero-val tabular-nums ${totalRealizedPnL > 0 ? 'text-success' : totalRealizedPnL < 0 ? 'text-danger' : ''}`}>
+          <div className={`inv-hero-val tabular-nums ${totalRealizedPnL > 0 ? 'num-pos' : totalRealizedPnL < 0 ? 'num-neg' : ''}`}>
             {Math.round(totalRealizedPnL) > 0 ? '+' : ''}{formatCurrencyRounded(totalRealizedPnL, 'TWD')}
           </div>
           {totalUsdRealizedPnLUnconverted !== 0 && (
-            <div className={`tabular-nums ${totalUsdRealizedPnLUnconverted > 0 ? 'text-success' : totalUsdRealizedPnLUnconverted < 0 ? 'text-danger' : ''}`} style={{ fontSize: '0.84rem', fontWeight: 700, marginTop: '0.15rem' }}>
+            <div className={`tabular-nums ${totalUsdRealizedPnLUnconverted > 0 ? 'num-pos' : totalUsdRealizedPnLUnconverted < 0 ? 'num-neg' : ''}`} style={{ fontSize: '0.84rem', fontWeight: 700, marginTop: '0.15rem' }}>
               {Math.round(totalUsdRealizedPnLUnconverted) > 0 ? '+' : ''}{formatCurrencyRounded(totalUsdRealizedPnLUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
             </div>
           )}
@@ -298,9 +321,9 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
         </div>
       </div>
 
-      {/* ── Action & Subtab Bar ── */}
+      {/* ── Subtab Bar (頂欄已保留「+ 投資」入口，不重複顯示) ── */}
       <div className="investment-nav-row">
-        <div className="analysis-top-toggle" style={{ margin: 0, maxWidth: '280px' }}>
+        <div className="analysis-top-toggle" style={{ margin: 0, maxWidth: '320px' }}>
           <button
             className={`analysis-toggle-btn ${activeTab === 'holdings' ? 'active' : ''}`}
             onClick={() => setActiveTab('holdings')}
@@ -316,11 +339,6 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             交易明細 ({activeInvestments.length})
           </button>
         </div>
-
-        <button className="inv-action-add-btn" onClick={handleOpenAdd}>
-          <Plus size={18} />
-          <span>投資</span>
-        </button>
       </div>
 
       {/* ── Subtab 1: 目前持股庫存 (Holdings) ── */}
@@ -351,14 +369,14 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                         </div>
                         <div className="holding-tags-row">
                           <span className="holding-type-tag">
-                            {h.assetType === 'etf' ? '📊 ETF' : h.assetType === 'fund' ? '🌱 基金' : '📈 股票'}
+                            {h.assetType === 'etf' ? 'ETF' : h.assetType === 'fund' ? '基金' : '股票'}
                           </span>
                           {isAmountOnly && (
                             <span className="holding-amount-mode-pill">金額記帳 · 未填股數</span>
                           )}
                           {h.dcaCount > 0 && (
                             <span className="holding-dca-tag">
-                              📅 定期定額 {h.dcaCount} 筆
+                              定期定額 {h.dcaCount} 筆
                             </span>
                           )}
                         </div>
@@ -395,7 +413,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                       </div>
                       <div className="holding-stat-item holding-stat-pnl-row">
                         <span className="h-stat-label">已實現損益</span>
-                        <span className={`h-stat-val tabular-nums ${h.realizedPnL > 0 ? 'text-success' : h.realizedPnL < 0 ? 'text-danger' : ''}`}>
+                        <span className={`h-stat-val tabular-nums ${h.realizedPnL > 0 ? 'num-pos' : h.realizedPnL < 0 ? 'num-neg' : ''}`}>
                           {Math.round(h.realizedPnL) > 0 ? '+' : ''}{formatCurrencyRounded(h.realizedPnL, cur)}
                         </span>
                       </div>
@@ -433,7 +451,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                           </div>
                         </div>
                         <div className="holding-shares-col">
-                          <div className={`holding-shares-count tabular-nums ${h.realizedPnL > 0 ? 'text-success' : h.realizedPnL < 0 ? 'text-danger' : ''}`}>
+                          <div className={`holding-shares-count tabular-nums ${h.realizedPnL > 0 ? 'num-pos' : h.realizedPnL < 0 ? 'num-neg' : ''}`}>
                             {Math.round(h.realizedPnL) > 0 ? '+' : ''}{formatCurrencyRounded(h.realizedPnL, cur)}
                           </div>
                           <div className="holding-sub-label">最終實現損益</div>
@@ -567,7 +585,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                 {summaryStats.realizedPnL !== null && (
                   <div className="stock-summary-metric" style={{ gridColumn: '1 / -1' }}>
                     <div className="metric-lbl">已結算實現損益</div>
-                    <div className={`metric-val tabular-nums ${summaryStats.realizedPnL > 0 ? 'text-success' : summaryStats.realizedPnL < 0 ? 'text-danger' : ''}`} style={{ fontSize: '1.25rem' }}>
+                    <div className={`metric-val tabular-nums ${summaryStats.realizedPnL > 0 ? 'num-pos' : summaryStats.realizedPnL < 0 ? 'num-neg' : ''}`} style={{ fontSize: '1.25rem' }}>
                       {summaryStats.realizedPnL > 0 ? '+' : ''}{formatCurrency(summaryStats.realizedPnL, summaryStats.currency)}
                     </div>
                   </div>
@@ -614,35 +632,30 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                     </div>
 
                     <div className="tx-info">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <span className="tx-name">{tx.symbol}</span>
+                      {/* 最多兩個純文字標籤：買進／賣出 ＋ 定期定額（不放裝飾 emoji） */}
+                      <div className="tx-title-row">
+                        <span className="tx-category-title">{tx.symbol}</span>
                         <span className={tx.action === 'buy' ? 'inv-badge-green' : 'inv-badge-red'}>
                           {tx.action === 'buy' ? '買進' : '賣出'}
                         </span>
-                        {cur === 'USD' && (
-                          <span className="inv-currency-tag usd">USD</span>
-                        )}
-                        {isAmountMode && (
-                          <span className="inv-mode-tag">金額模式</span>
-                        )}
                         {tx.isDCA && (
                           <span className="inv-badge-dca">
-                            📅 定期定額
+                            定期定額
                           </span>
                         )}
-                        <span className="inv-account-tag">
-                          💼 {displayAccName}
-                        </span>
                       </div>
                       <div className="tx-meta">
+                        {tx.date} · {displayAccName}
+                        {cur === 'USD' ? ' · USD' : ''}
+                        {isAmountMode ? ' · 金額模式' : ''}
                         {isAmountMode ? (
                           <>
-                            {tx.date} · 投入 {formatCurrency(resolvedTurnover, cur)}
+                            {' · '}投入 {formatCurrency(resolvedTurnover, cur)}
                             {Number(tx.shares) > 0 ? ` · ${formatShares(tx.shares)} 股` : ''}
                           </>
                         ) : (
                           <>
-                            {tx.date} · 單價 {cur === 'USD' ? 'US$' : '$'}{formatAmount(tx.price)} · {formatShares(tx.shares)} 股
+                            {' · '}單價 {cur === 'USD' ? 'US$' : '$'}{formatAmount(tx.price)} · {formatShares(tx.shares)} 股
                           </>
                         )}
                       </div>
@@ -652,15 +665,15 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                         </div>
                       )}
                       {tx.notes && (
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem', fontStyle: 'italic' }}>
-                          💬 {tx.notes}
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+                          {tx.notes}
                         </div>
                       )}
                     </div>
 
                     <div className="tx-right-group">
                       <div style={{ textAlign: 'right' }}>
-                        <div className={`tx-amount-right tabular-nums ${tx.action === 'buy' ? 'text-success' : 'text-danger'}`}>
+                        <div className={`tx-amount-right tabular-nums ${tx.action === 'buy' ? 'num-neg' : 'num-pos'}`}>
                           {tx.action === 'buy' ? '-' : '+'}{formatCurrency(resolvedTotal, cur)}
                         </div>
                         {cur === 'USD' && twdEq !== null && (

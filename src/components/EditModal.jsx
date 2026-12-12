@@ -163,7 +163,7 @@ export default function EditModal({ transaction, onClose }) {
                 type: 'expense',
                 category: (f.category === '轉帳' || f.category === '繳卡費' || !f.category) ? (categories[0] || '生活') : f.category,
               }))}
-            >💸 支出</button>
+            >支出</button>
             <button
               type="button"
               className={`type-btn ${form.type === 'income' ? 'active-income' : ''}`}
@@ -172,12 +172,12 @@ export default function EditModal({ transaction, onClose }) {
                 type: 'income',
                 category: (f.category === '轉帳' || f.category === '繳卡費' || !f.category) ? (categories[0] || '生活') : f.category,
               }))}
-            >💵 收入</button>
+            >收入</button>
             <button
               type="button"
               className={`type-btn ${form.type === 'transfer' ? 'active-transfer' : ''}`}
               onClick={() => setForm(f => ({ ...f, type: 'transfer' }))}
-            >🔄 轉帳</button>
+            >轉帳</button>
           </div>
         </div>
 
@@ -225,7 +225,7 @@ export default function EditModal({ transaction, onClose }) {
             </div>
             {isSameTransfer && (
               <div className="transfer-hint-banner warning" style={{ marginTop: '0.5rem' }}>
-                ⚠️ 轉出與轉入帳戶不可相同
+                轉出與轉入帳戶不可相同
               </div>
             )}
           </div>

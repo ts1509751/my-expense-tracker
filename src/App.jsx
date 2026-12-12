@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useExpense } from './context/ExpenseContext';
 import Login from './components/Login';
 import BalanceHero from './components/BalanceHero';
@@ -9,8 +9,11 @@ import ChartPage from './components/Chart';
 import AnalysisPage from './components/AnalysisPage';
 import InvestmentPage from './components/investment/InvestmentPage';
 import SettingsModal from './components/SettingsModal';
-import { Home, BarChart2, FileText, TrendingUp, Plus, Sparkles, Check } from 'lucide-react';
-import { formatAmount } from './utils/formatters';
+import { Home, BarChart2, FileText, TrendingUp, Plus, Check } from 'lucide-react';
+import { formatAmount, formatTwdDollar, round2 } from './utils/formatters';
+import { getCategoryIcon } from './utils/categories';
+import { getCategoryColor } from './utils/categoryColors';
+import { isInvestmentCategory } from './utils/monthlyReport';
 import appLogo from './assets/logo.png';
 
 const formatMoney = (n) => formatAmount(Math.abs(n));
@@ -24,11 +27,46 @@ function getTabFromHash() {
 }
 
 function App() {
-  const { user, authLoading, dataLoading, successAnim } = useExpense();
+  const {
+    user,
+    authLoading,
+    dataLoading,
+    successAnim,
+    filteredTransactions,
+    categoryIcons,
+    viewYear,
+    viewMonth,
+  } = useExpense();
   const [tab, setTab] = useState(() => getTabFromHash());
   const [showAdd, setShowAdd] = useState(false);
   const [showInvestmentAdd, setShowInvestmentAdd] = useState(false);
   const [editingTx, setEditingTx] = useState(null);
+
+  // Top 3 consumption expense categories for current month (excluding transfers & investments)
+  const topExpenseCategories = useMemo(() => {
+    const expenses = (filteredTransactions || []).filter(
+      t => t.type === 'expense' && !isInvestmentCategory(t.category)
+    );
+    const total = round2(expenses.reduce((sum, t) => sum + (Number(t.amount) || 0), 0));
+    if (total <= 0) return { total: 0, items: [] };
+
+    const map = {};
+    expenses.forEach(t => {
+      const cat = t.category || '未分類';
+      map[cat] = round2((map[cat] || 0) + (Number(t.amount) || 0));
+    });
+
+    const items = Object.entries(map)
+      .map(([category, amount]) => ({
+        category,
+        amount,
+        percent: Math.round((amount / total) * 1000) / 10,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 3);
+
+    return { total, items };
+  }, [filteredTransactions]);
 
   // Smooth tab navigation using browser history (avoids page reload on mobile back/forward)
   const navigateToTab = (newTab) => {
@@ -63,9 +101,25 @@ function App() {
   if (authLoading) {
     return (
       <div className="app-shell">
-        <div className="loading-screen">
-          <div className="spinner" />
-          <span>載入中...</span>
+        <div className="skeleton-page-wrap">
+          <div className="skeleton-card skeleton-hero-box">
+            <div className="skeleton-line w-35" />
+            <div className="skeleton-line h-lg w-55" />
+            <div className="skeleton-line w-45" />
+          </div>
+          <div className="skeleton-card skeleton-list-box">
+            <div className="skeleton-line w-30" />
+            {[1, 2, 3, 4].map(i => (
+              <div key={i} className="skeleton-tx-row">
+                <div className="skeleton-circle" />
+                <div className="skeleton-tx-mid">
+                  <div className="skeleton-line w-40" />
+                  <div className="skeleton-line w-60" />
+                </div>
+                <div className="skeleton-line w-20" />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -143,9 +197,53 @@ function App() {
       {/* ── Scrollable Body ── */}
       <main className="app-body">
         {dataLoading ? (
-          <div className="loading-screen" style={{ height: '60vh' }}>
-            <div className="spinner" />
-            <span>同步雲端資料...</span>
+          <div className="ledger-layout skeleton-ledger-layout" aria-label="資料載入中">
+            <aside className="ledger-summary-col">
+              <div className="desktop-card skeleton-card skeleton-hero-box">
+                <div className="skeleton-row-between">
+                  <div className="skeleton-line w-35" />
+                  <div className="skeleton-line w-30" />
+                </div>
+                <div className="skeleton-line h-lg w-60" style={{ margin: '0.85rem auto' }} />
+                <div className="skeleton-row-center">
+                  <div className="skeleton-line w-30" />
+                  <div className="skeleton-line w-30" />
+                </div>
+              </div>
+              <div className="desktop-card skeleton-card desktop-only">
+                <div className="skeleton-line w-45" style={{ marginBottom: '0.85rem' }} />
+                {[1, 2, 3].map(i => (
+                  <div key={i} className="skeleton-top-cat-row">
+                    <div className="skeleton-row-between">
+                      <div className="skeleton-line w-40" />
+                      <div className="skeleton-line w-25" />
+                    </div>
+                    <div className="skeleton-bar" />
+                  </div>
+                ))}
+              </div>
+            </aside>
+            <section className="ledger-tx-col">
+              <div className="desktop-card tx-card skeleton-card">
+                <div className="skeleton-line h-md w-100" style={{ marginBottom: '0.75rem' }} />
+                <div className="skeleton-tabs-row">
+                  <div className="skeleton-pill" />
+                  <div className="skeleton-pill" />
+                  <div className="skeleton-pill" />
+                  <div className="skeleton-pill" />
+                </div>
+                {[1, 2, 3, 4, 5, 6].map(i => (
+                  <div key={i} className="skeleton-tx-row">
+                    <div className="skeleton-circle" />
+                    <div className="skeleton-tx-mid">
+                      <div className="skeleton-line w-35" />
+                      <div className="skeleton-line w-60" />
+                    </div>
+                    <div className="skeleton-line w-20" />
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
         ) : tab === 'ledger' ? (
           <div className="ledger-layout">
@@ -153,23 +251,45 @@ function App() {
               <div className="desktop-card hero-card">
                 <BalanceHero />
               </div>
-              <div className="desktop-quick-prompt desktop-only">
-                <p className="prompt-title">快捷操作</p>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
-                  <button className="desktop-prompt-btn" onClick={() => setShowAdd(true)}>
-                    <Plus size={18} />
-                    <span>記帳</span>
-                  </button>
-                  <button
-                    className="desktop-prompt-btn"
-                    onClick={() => setShowAdd(true)}
-                    style={{ background: 'var(--accent-blue-dim)', borderColor: 'rgba(74, 158, 255, 0.3)', color: 'var(--accent-blue)' }}
-                    title="輸入一句話自動辨識記帳"
-                  >
-                    <Sparkles size={16} />
-                    <span>智慧記帳</span>
-                  </button>
+              <div className="desktop-card top-expense-card desktop-only">
+                <div className="top-expense-header">
+                  <span className="prompt-title" style={{ marginBottom: 0 }}>本月支出分類前三名</span>
+                  <span className="top-expense-period tabular-nums">{viewYear} 年 {viewMonth + 1} 月</span>
                 </div>
+                {topExpenseCategories.items.length === 0 ? (
+                  <div className="top-expense-empty">本月尚無消費支出紀錄</div>
+                ) : (
+                  <div className="top-expense-list">
+                    {topExpenseCategories.items.map((item, idx) => {
+                      const catColor = getCategoryColor(item.category, idx);
+                      const rankLabels = ['第 1 名', '第 2 名', '第 3 名'];
+                      const rankClasses = ['rank-gold', 'rank-silver', 'rank-bronze'];
+                      return (
+                        <div key={item.category} className={`top-expense-item ${rankClasses[idx] || ''}`}>
+                          <div className="top-expense-row">
+                            <div className="top-expense-left">
+                              <span className="top-expense-icon">{getCategoryIcon(item.category, categoryIcons)}</span>
+                              <div className="top-expense-name-col">
+                                <span className="top-expense-name" title={item.category}>{item.category}</span>
+                                <span className="top-expense-rank">{rankLabels[idx]}</span>
+                              </div>
+                            </div>
+                            <div className="top-expense-right">
+                              <span className="top-expense-amt tabular-nums num-neg">-{formatTwdDollar(item.amount)}</span>
+                              <span className="top-expense-pct tabular-nums">{item.percent}%</span>
+                            </div>
+                          </div>
+                          <div className="top-expense-bar-track">
+                            <div
+                              className="top-expense-bar-fill"
+                              style={{ width: `${Math.min(100, item.percent)}%`, backgroundColor: catColor }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </aside>
             <section className="ledger-tx-col">

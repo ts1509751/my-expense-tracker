@@ -630,7 +630,7 @@ export default function QuickAddPanel({ onClose }) {
 
           {/* Quick example tags */}
           <div className="nlp-examples-row">
-            <span className="nlp-ex-label">💡 範例：</span>
+            <span className="nlp-ex-label">範例：</span>
             <div className="nlp-examples-scroll">
               {quickExamples.map((ex, idx) => (
                 <button
@@ -653,7 +653,7 @@ export default function QuickAddPanel({ onClose }) {
           {parsedResult && nlpApplied && (
             <div className="nlp-result-banner">
               <div className="nlp-result-header-row">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', color: 'var(--accent-green)', fontWeight: 600 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', color: 'var(--accent-blue)', fontWeight: 600 }}>
                   <Check size={14} />
                   <span>已自動辨識並填入表單：</span>
                 </div>
@@ -665,51 +665,55 @@ export default function QuickAddPanel({ onClose }) {
                     title="直接以此資料記帳送出"
                   >
                     <Send size={12} />
-                    <span>⚡ 一鍵直接記帳</span>
+                    <span>一鍵直接記帳</span>
                   </button>
                 )}
               </div>
 
               <div className="nlp-chips-grid">
-                <span className="nlp-pill">📅 {parsedResult.date}</span>
+                <span className="nlp-pill">{parsedResult.date}</span>
                 <span className={`nlp-pill type ${parsedResult.type}`}>
-                  {parsedResult.type === 'expense' ? '💸 支出' : '💵 收入'}
+                  {parsedResult.type === 'expense' ? '支出' : '收入'}
                 </span>
-                <span className="nlp-pill">🏷️ {parsedResult.category}</span>
-                <span className="nlp-pill amount">💰 NT$ {formatRaw(parsedResult.amount)}</span>
+                <span className="nlp-pill">{parsedResult.category}</span>
+                <span className={`nlp-pill amount tabular-nums ${parsedResult.type === 'income' ? 'num-pos' : 'num-neg'}`}>
+                  NT$ {formatRaw(parsedResult.amount)}
+                </span>
                 <span className="nlp-pill">
                   {parsedResult.paymentMethod === 'credit'
-                    ? `💳 ${parsedResult.cardName || '信用卡'}`
-                    : '💵 現金'}
+                    ? (parsedResult.cardName || '信用卡')
+                    : '現金'}
                 </span>
-                <span className="nlp-pill note">📝 {parsedResult.description}</span>
+                {parsedResult.description && (
+                  <span className="nlp-pill note">{parsedResult.description}</span>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* 1. 支出 / 收入 / 轉帳 */}
+        {/* 1. 支出 / 收入 / 轉帳（保留按鈕底色類型語意，拿掉裝飾 emoji） */}
         <div className="panel-type-row three-cols">
           <button
             type="button"
             className={`type-btn ${type === 'expense' ? 'active-expense' : ''}`}
             onClick={() => handleSwitchType('expense')}
           >
-            💸 支出
+            支出
           </button>
           <button
             type="button"
             className={`type-btn ${type === 'income' ? 'active-income' : ''}`}
             onClick={() => handleSwitchType('income')}
           >
-            💵 收入
+            收入
           </button>
           <button
             type="button"
             className={`type-btn ${type === 'transfer' ? 'active-transfer' : ''}`}
             onClick={() => handleSwitchType('transfer')}
           >
-            🔄 轉帳
+            轉帳
           </button>
         </div>
 
@@ -763,7 +767,7 @@ export default function QuickAddPanel({ onClose }) {
         {showCalculator && (
           <div className="calculator-keypad">
             <div className="calc-keyboard-hint desktop-only">
-              <span>⌨️ 支援鍵盤直接輸入</span>
+              <span>支援鍵盤直接輸入</span>
               <span className="calc-hint-shortcuts">(= 計算 / Enter 記帳 / C 清除 / Esc 關閉)</span>
             </div>
             <div className="calc-grid">
@@ -855,19 +859,19 @@ export default function QuickAddPanel({ onClose }) {
 
             {isSameTransferAccount && (
               <div className="transfer-hint-banner warning">
-                ⚠️ 轉出與轉入帳戶不可相同，請選擇不同的帳戶（可點右上角新增更多銀行帳戶）。
+                轉出與轉入帳戶不可相同，請選擇不同的帳戶（可點右上角新增更多銀行帳戶）。
               </div>
             )}
 
             {!isSameTransferAccount && isCreditCardPayment && (
               <div className="transfer-hint-banner card-bill">
-                💳 繳信用卡帳單：此筆將記為「繳卡費」轉帳，不會與刷卡當下的支出重複計算。
+                繳信用卡帳單：此筆將記為「繳卡費」轉帳，不會與刷卡當下的支出重複計算。
               </div>
             )}
 
             {!isSameTransferAccount && !isCreditCardPayment && (
               <div className="transfer-hint-banner info">
-                🔄 帳戶間搬錢：不會算作收入或支出，本月結餘維持不變。
+                帳戶間搬錢：不會算作收入或支出，本月結餘維持不變。
               </div>
             )}
           </div>
@@ -1352,12 +1356,12 @@ export default function QuickAddPanel({ onClose }) {
               </div>
               <div className="dup-field-row">
                 <span className="dup-field-label">類型</span>
-                <span className={`dup-field-val ${duplicateWarning.candidate.type}`}>
+                <span className={`dup-field-val ${duplicateWarning.candidate.type === 'income' ? 'num-pos' : duplicateWarning.candidate.type === 'expense' ? 'num-neg' : ''}`}>
                   {duplicateWarning.candidate.type === 'expense'
-                    ? '💸 支出'
+                    ? '支出'
                     : duplicateWarning.candidate.type === 'income'
-                    ? '💵 收入'
-                    : '🔄 轉帳'}
+                    ? '收入'
+                    : '轉帳'}
                 </span>
               </div>
               <div className="dup-field-row">

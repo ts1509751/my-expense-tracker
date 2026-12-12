@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
 import { getCategoryIcon } from '../utils/categories';
-import { Trash2, Edit2, Search, X, FileSpreadsheet, AlertTriangle } from 'lucide-react';
-import { formatAmount as formatRaw, formatTwdDollar as formatMoney } from '../utils/formatters';
+import { Trash2, Edit2, Search, X, FileSpreadsheet, AlertTriangle, ArrowLeftRight, CreditCard } from 'lucide-react';
+import { formatAmount as formatRaw, formatTwdDollar as formatMoney, round2 } from '../utils/formatters';
 import ExportModal from './ExportModal';
 
 // Normalize text for search: converts full-width digits and letters, lowercases, trims
@@ -48,20 +48,20 @@ export default function TransactionList({ onEdit }) {
   const isSearching = normalizedQ.length > 0;
 
   const resolveAccountLabel = (accType, accId, storedName) => {
-    if (accType === 'cash') return { icon: '💵', name: '現金' };
+    if (accType === 'cash') return { name: '現金' };
     if (accType === 'credit') {
       const c = (creditCards || []).find(item => item.id === accId);
-      return { icon: '💳', name: c?.name || storedName || '信用卡' };
+      return { name: c?.name || storedName || '信用卡' };
     }
     if (accType === 'bank') {
       const b = (accounts || []).find(item => item.id === accId);
-      return { icon: '🏦', name: b?.name || storedName || '銀行帳戶' };
+      return { name: b?.name || storedName || '銀行帳戶' };
     }
     if (accType === 'ewallet') {
       const e = (accounts || []).find(item => item.id === accId);
-      return { icon: '📱', name: e?.name || storedName || '電子支付' };
+      return { name: e?.name || storedName || '電子支付' };
     }
-    return { icon: '💵', name: storedName || '現金' };
+    return { name: storedName || '現金' };
   };
 
   // Search filter matcher (supports description, category, amount, date, paymentMethod, accountName, and transfer)
@@ -202,9 +202,9 @@ export default function TransactionList({ onEdit }) {
             </div>
 
             {searchStats && searchStats.count > 0 && (
-              <div className="search-stats-badge">
-                找到 {searchStats.count} 筆 · 支出 NT$ {formatRaw(searchStats.expenseSum)}
-                {searchStats.incomeSum > 0 ? ` · 收入 NT$ ${formatRaw(searchStats.incomeSum)}` : ''}
+              <div className="search-stats-badge tabular-nums">
+                找到 {searchStats.count} 筆 · <span className={searchStats.expenseSum > 0 ? 'num-neg' : ''}>支出 NT$ {formatRaw(searchStats.expenseSum)}</span>
+                {searchStats.incomeSum > 0 ? <> · <span className="num-pos">收入 NT$ {formatRaw(searchStats.incomeSum)}</span></> : ''}
               </div>
             )}
           </div>
@@ -225,21 +225,21 @@ export default function TransactionList({ onEdit }) {
           className={`tx-type-tab expense ${typeFilter === 'expense' ? 'active' : ''}`}
           onClick={() => setTypeFilter('expense')}
         >
-          💸 支出 ({typeCounts.expense})
+          支出 ({typeCounts.expense})
         </button>
         <button
           type="button"
           className={`tx-type-tab income ${typeFilter === 'income' ? 'active' : ''}`}
           onClick={() => setTypeFilter('income')}
         >
-          💵 收入 ({typeCounts.income})
+          收入 ({typeCounts.income})
         </button>
         <button
           type="button"
           className={`tx-type-tab transfer ${typeFilter === 'transfer' ? 'active' : ''}`}
           onClick={() => setTypeFilter('transfer')}
         >
-          🔄 轉帳 ({typeCounts.transfer})
+          轉帳 ({typeCounts.transfer})
         </button>
       </div>
 
@@ -291,9 +291,22 @@ export default function TransactionList({ onEdit }) {
         </div>
       ) : (
         /* ── Transactions List ── */
-        grouped.map(([date, txs]) => (
+        grouped.map(([date, txs]) => {
+          const hasSignedTx = txs.some(t => t.type === 'income' || t.type === 'expense');
+          const dayIncome = round2(txs.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0));
+          const dayExpense = round2(txs.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0));
+          const dayNet = round2(dayIncome - dayExpense);
+
+          return (
           <div key={date}>
-            <div className="tx-section-title">{formatDateLabel(date)}</div>
+            <div className="tx-date-header-row">
+              <div className="tx-section-title">{formatDateLabel(date)}</div>
+              {hasSignedTx && (
+                <div className={`tx-date-subtotal tabular-nums ${dayNet > 0 ? 'num-pos' : dayNet < 0 ? 'num-neg' : ''}`}>
+                  {dayNet > 0 ? '+' : dayNet < 0 ? '-' : ''}{formatMoney(Math.abs(dayNet))}
+                </div>
+              )}
+            </div>
             <div className="tx-list">
               {txs.map(tx => {
                 const isTransfer = tx.type === 'transfer';
@@ -303,21 +316,19 @@ export default function TransactionList({ onEdit }) {
 
                 const getAccountInlineText = () => {
                   if (isTransfer) {
-                    return `${fromInfo.icon} ${fromInfo.name} → ${toInfo.icon} ${toInfo.name}`;
+                    return `${fromInfo.name} → ${toInfo.name}`;
                   }
                   if (tx.paymentMethod === 'credit') {
                     const name = creditCards.find(c => c.id === tx.cardId)?.name || tx.cardName;
-                    return name ? `💳 ${name}` : '💳 信用卡';
+                    return name || '信用卡';
                   }
                   if (tx.paymentMethod === 'bank') {
-                    const name = (accounts || []).find(a => a.id === tx.accountId)?.name || tx.accountName || '銀行帳戶';
-                    return `🏦 ${name}`;
+                    return (accounts || []).find(a => a.id === tx.accountId)?.name || tx.accountName || '銀行帳戶';
                   }
                   if (tx.paymentMethod === 'ewallet') {
-                    const name = (accounts || []).find(a => a.id === tx.accountId)?.name || tx.accountName || '電子支付';
-                    return `📱 ${name}`;
+                    return (accounts || []).find(a => a.id === tx.accountId)?.name || tx.accountName || '電子支付';
                   }
-                  return '💵 現金';
+                  return '現金';
                 };
 
                 const titleText = isTransfer
@@ -326,11 +337,18 @@ export default function TransactionList({ onEdit }) {
                 const accountInline = getAccountInlineText();
                 const noteText = (tx.description || '').trim();
                 const subtitleText = noteText ? `${accountInline} · ${noteText}` : accountInline;
+                const amountClass = isTransfer
+                  ? 'transfer'
+                  : tx.type === 'income'
+                  ? 'num-pos'
+                  : 'num-neg';
 
                 return (
                   <div key={tx.id} className="tx-item">
                     <div className="tx-icon">
-                      {isTransfer ? (isCardBill ? '💳' : '🔄') : getCategoryIcon(tx.category, categoryIcons)}
+                      {isTransfer
+                        ? (isCardBill ? <CreditCard size={18} /> : <ArrowLeftRight size={18} />)
+                        : getCategoryIcon(tx.category, categoryIcons)}
                     </div>
 
                     {/* 中間：分類標題 + 帳戶與備註同行輔助灰字 */}
@@ -339,18 +357,24 @@ export default function TransactionList({ onEdit }) {
                         <span className="tx-category-title" title={titleText}>{titleText}</span>
                         {(tx.isRecurring || tx.recurringId) && (
                           <span className="tx-recurring-badge" title="由定期支出自動產生">
-                            🔁 定期
+                            定期
                           </span>
                         )}
                       </div>
                       <div className="tx-subline" title={subtitleText}>
-                        {subtitleText}
+                        <span className="tx-subline-account">{accountInline}</span>
+                        {noteText && (
+                          <>
+                            <span className="tx-subline-sep">·</span>
+                            <span className="tx-subline-note">{noteText}</span>
+                          </>
+                        )}
                       </div>
                     </div>
 
-                    {/* 右側：等寬數字金額靠右對齊 + 36px 編輯／刪除操作按鈕 */}
+                    {/* 右側：等寬數字金額靠右對齊 + 固定預留空間操作按鈕 */}
                     <div className="tx-right-group">
-                      <div className={`tx-amount-right tabular-nums ${tx.type}`}>
+                      <div className={`tx-amount-right tabular-nums ${amountClass}`}>
                         {isTransfer ? '' : tx.type === 'expense' ? '-' : '+'}{formatMoney(tx.amount)}
                       </div>
                       <div className="tx-action-btns">
@@ -379,7 +403,8 @@ export default function TransactionList({ onEdit }) {
               })}
             </div>
           </div>
-        ))
+        );
+        })
       )}
 
       {/* ── Delete Confirmation Dialog ── */}
@@ -398,18 +423,21 @@ export default function TransactionList({ onEdit }) {
                 {itemToDelete.description ? ` - ${itemToDelete.description}` : ''}
               </strong>」
               <br />
-              <span style={{
-                fontSize: '1.05rem',
-                fontWeight: 700,
-                marginTop: '0.4rem',
-                display: 'inline-block',
-                color: itemToDelete.type === 'expense'
-                  ? 'var(--accent-red)'
-                  : itemToDelete.type === 'income'
-                  ? 'var(--accent-green)'
-                  : 'var(--accent-blue)',
-              }}>
-                {itemToDelete.type === 'expense' ? '-' : itemToDelete.type === 'income' ? '+' : '🔄 '}{formatMoney(itemToDelete.amount)}
+              <span
+                className="tabular-nums"
+                style={{
+                  fontSize: '1.05rem',
+                  fontWeight: 700,
+                  marginTop: '0.4rem',
+                  display: 'inline-block',
+                  color: itemToDelete.type === 'income'
+                    ? 'var(--accent-red)'
+                    : itemToDelete.type === 'expense'
+                    ? 'var(--accent-green)'
+                    : '#a78bfa',
+                }}
+              >
+                {itemToDelete.type === 'expense' ? '-' : itemToDelete.type === 'income' ? '+' : '轉帳 '}{formatMoney(itemToDelete.amount)}
               </span>
             </p>
             <div className="confirm-delete-actions">

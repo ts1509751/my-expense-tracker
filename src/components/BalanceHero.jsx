@@ -38,18 +38,18 @@ export default function BalanceHero() {
         </div>
       </div>
 
-      {/* Main Balance Amount: Neutral white when >= 0, Red when < 0 */}
-      <div className={`balance-amount tabular-nums ${hideAmounts ? 'masked' : ''} ${balance < 0 ? 'negative' : ''}`}>
+      {/* Main Balance Amount: Positive = Red, Negative = Green, Zero = White */}
+      <div className={`balance-amount tabular-nums ${hideAmounts ? 'masked' : ''} ${!hideAmounts && balance > 0 ? 'num-pos' : !hideAmounts && balance < 0 ? 'num-neg' : ''}`}>
         {hideAmounts ? '••••••' : (balance < 0 ? `-${formatMoney(balance)}` : formatMoney(balance))}
       </div>
 
-      {/* Income (Green) & Expense (Red) sub-row */}
+      {/* Income (Positive = Red) & Expense (Negative = Green) sub-row */}
       <div className="balance-sub">
-        <span className="balance-sub-item income tabular-nums">
-          <span className="dot-green" /> 收入 {hideAmounts ? '••••' : formatMoney(income)}
+        <span className={`balance-sub-item tabular-nums ${income > 0 ? 'num-pos' : ''}`}>
+          <span className="dot-red" /> 收入 {hideAmounts ? '••••' : formatMoney(income)}
         </span>
-        <span className="balance-sub-item expense tabular-nums">
-          <span className="dot-red" /> 支出 {hideAmounts ? '••••' : formatMoney(expense)}
+        <span className={`balance-sub-item tabular-nums ${expense > 0 ? 'num-neg' : ''}`}>
+          <span className="dot-green" /> 支出 {hideAmounts ? '••••' : formatMoney(expense)}
         </span>
       </div>
     </div>
