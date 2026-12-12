@@ -23,6 +23,17 @@ export function formatAmount(n) {
 }
 
 /**
+ * Formats a number always showing 2 decimal places (e.g. 87.50, 92.69) for average cost display.
+ */
+export function formatFixed2(n) {
+  const val = round2(n);
+  return new Intl.NumberFormat('zh-TW', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+}
+
+/**
  * Formats currency with NT$ or US$ prefix preserving 2 decimal places when fractional.
  */
 export function formatCurrency(n, currency = 'TWD') {
@@ -30,6 +41,20 @@ export function formatCurrency(n, currency = 'TWD') {
   const absFormatted = formatAmount(Math.abs(val));
   const prefix = currency === 'USD' ? 'US$' : 'NT$';
   return val < 0 ? `-${prefix}${absFormatted}` : `${prefix}${absFormatted}`;
+}
+
+/**
+ * Display-only currency formatter rounded to the nearest integer (e.g. 1,480,056.18 -> NT$1,480,056).
+ * Does NOT alter underlying stored or computed numbers.
+ */
+export function formatCurrencyRounded(n, currency = 'TWD') {
+  const rounded = Math.round(Number(n) || 0) || 0;
+  const absFormatted = new Intl.NumberFormat('zh-TW', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(Math.abs(rounded));
+  const prefix = currency === 'USD' ? 'US$' : 'NT$';
+  return rounded < 0 ? `-${prefix}${absFormatted}` : `${prefix}${absFormatted}`;
 }
 
 /**

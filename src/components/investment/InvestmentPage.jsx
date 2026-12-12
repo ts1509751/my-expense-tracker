@@ -4,7 +4,15 @@ import InvestmentModal from './InvestmentModal';
 import InvestmentAccountModal from './InvestmentAccountModal';
 import DcaPlanModal from './DcaPlanModal';
 import { Plus, Edit2, Trash2, Layers, History, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
-import { round2, formatAmount, formatCurrency, formatShares, resolveInvestmentAmounts } from '../../utils/formatters';
+import {
+  round2,
+  formatAmount,
+  formatFixed2,
+  formatCurrency,
+  formatCurrencyRounded,
+  formatShares,
+  resolveInvestmentAmounts,
+} from '../../utils/formatters';
 
 // Normalize query: full-width to half-width, lowercase, trim
 function normalizeQuery(str) {
@@ -262,10 +270,10 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
               {selectedAccountId === 'all' ? '全部庫存' : accounts.find(a => a.id === selectedAccountId)?.name || '分帳戶庫存'}
             </span>
           </div>
-          <div className="inv-hero-val">{formatCurrency(totalCostBasis, 'TWD')}</div>
+          <div className="inv-hero-val">{formatCurrencyRounded(totalCostBasis, 'TWD')}</div>
           {totalUsdCostUnconverted > 0 && (
             <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent-blue)', marginTop: '0.15rem' }}>
-              + {formatCurrency(totalUsdCostUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
+              + {formatCurrencyRounded(totalUsdCostUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
             </div>
           )}
           <div className="inv-hero-sub">共持有 {openHoldings.length} 檔標的</div>
@@ -279,11 +287,11 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             </span>
           </div>
           <div className={`inv-hero-val ${totalRealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-            {totalRealizedPnL > 0 ? '+' : ''}{formatCurrency(totalRealizedPnL, 'TWD')}
+            {Math.round(totalRealizedPnL) > 0 ? '+' : ''}{formatCurrencyRounded(totalRealizedPnL, 'TWD')}
           </div>
           {totalUsdRealizedPnLUnconverted !== 0 && (
             <div style={{ fontSize: '0.84rem', fontWeight: 700, color: totalUsdRealizedPnLUnconverted >= 0 ? 'var(--accent-green)' : 'var(--accent-red)', marginTop: '0.15rem' }}>
-              {totalUsdRealizedPnLUnconverted > 0 ? '+' : ''}{formatCurrency(totalUsdRealizedPnLUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
+              {Math.round(totalUsdRealizedPnLUnconverted) > 0 ? '+' : ''}{formatCurrencyRounded(totalUsdRealizedPnLUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
             </div>
           )}
           <div className="inv-hero-sub">已結算賣出之盈虧</div>
@@ -372,25 +380,25 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                         <span className="h-stat-label">平均成本 (含費)</span>
                         <span className="h-stat-val">
                           {h.currentShares > 0
-                            ? `${cur === 'USD' ? 'US$' : '$'}${formatAmount(h.avgPrice)}`
+                            ? `${cur === 'USD' ? 'US$' : '$'}${formatFixed2(h.avgPrice)}`
                             : '—'}
                         </span>
                       </div>
                       <div className="holding-stat-item">
                         <span className="h-stat-label">總持股成本</span>
                         <span className="h-stat-val">
-                          {formatCurrency(h.totalCost, cur)}
+                          {formatCurrencyRounded(h.totalCost, cur)}
                           {cur === 'USD' && h.totalCostTwd > 0 && (
                             <span style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
-                              ≈ {formatCurrency(h.totalCostTwd, 'TWD')}
+                              ≈ {formatCurrencyRounded(h.totalCostTwd, 'TWD')}
                             </span>
                           )}
                         </span>
                       </div>
-                      <div className="holding-stat-item">
+                      <div className="holding-stat-item holding-stat-pnl-row">
                         <span className="h-stat-label">已實現損益</span>
                         <span className={`h-stat-val ${h.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                          {h.realizedPnL > 0 ? '+' : ''}{formatCurrency(h.realizedPnL, cur)}
+                          {Math.round(h.realizedPnL) > 0 ? '+' : ''}{formatCurrencyRounded(h.realizedPnL, cur)}
                         </span>
                       </div>
                     </div>
@@ -426,7 +434,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                         </div>
                         <div style={{ textAlign: 'right' }}>
                           <div className={`holding-shares-count ${h.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                            {h.realizedPnL > 0 ? '+' : ''}{formatCurrency(h.realizedPnL, cur)}
+                            {Math.round(h.realizedPnL) > 0 ? '+' : ''}{formatCurrencyRounded(h.realizedPnL, cur)}
                           </div>
                           <div className="holding-sub-label">最終實現損益</div>
                         </div>
@@ -523,7 +531,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                   <div className="metric-sub">
                     總支出 {formatCurrency(summaryStats.buyAmount, summaryStats.currency)}
                     {summaryStats.avgBuyPrice > 0
-                      ? ` (平均成本含費 ${summaryStats.currency === 'USD' ? 'US$' : '$'}${formatAmount(summaryStats.avgBuyPrice)})`
+                      ? ` (平均成本含費 ${summaryStats.currency === 'USD' ? 'US$' : '$'}${formatFixed2(summaryStats.avgBuyPrice)})`
                       : ''}
                   </div>
                 </div>
