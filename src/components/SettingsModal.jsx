@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Settings, Sun, Moon, LogOut, FileSpreadsheet, Tag, CreditCard, Clock, Eye, EyeOff, Database } from 'lucide-react';
+import { Settings, Sun, Moon, LogOut, FileSpreadsheet, Tag, CreditCard, Clock, Eye, EyeOff, Database, Landmark } from 'lucide-react';
 import { useExpense } from '../context/ExpenseContext';
 import ExportModal from './ExportModal';
 import CategoryModal from './CategoryModal';
 import CreditCardModal from './CreditCardModal';
+import AccountModal from './AccountModal';
 import RecurringModal from './RecurringModal';
 import BackupModal from './BackupModal';
 
@@ -13,6 +14,7 @@ export default function SettingsModal() {
   const [showExport, setShowExport] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showCreditCardModal, setShowCreditCardModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
 
@@ -41,6 +43,15 @@ export default function SettingsModal() {
             >
               <Tag size={18} style={{ color: 'var(--accent-blue)' }} />
               分類管理與圖示修改
+            </button>
+
+            {/* Bank & E-Wallet Accounts Management */}
+            <button
+              className="settings-item"
+              onClick={() => { setShowAccountModal(true); setOpen(false); }}
+            >
+              <Landmark size={18} style={{ color: '#0284c7' }} />
+              銀行與電子支付帳戶管理
             </button>
 
             {/* Credit Card Management */}
@@ -107,6 +118,7 @@ export default function SettingsModal() {
       {/* Modals */}
       <ExportModal isOpen={showExport} onClose={() => setShowExport(false)} />
       <CategoryModal isOpen={showCategoryModal} onClose={() => setShowCategoryModal(false)} />
+      <AccountModal isOpen={showAccountModal} onClose={() => setShowAccountModal(false)} />
       <CreditCardModal isOpen={showCreditCardModal} onClose={() => setShowCreditCardModal(false)} />
       <RecurringModal isOpen={showRecurringModal} onClose={() => setShowRecurringModal(false)} />
       <BackupModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />

@@ -39,12 +39,12 @@ export default function ChartPage() {
     color: textColor,
   };
 
-  if (filteredTransactions.length === 0) {
+  if (expenseByCat.length === 0 && incomeByCat.length === 0) {
     return (
       <div className="chart-page">
         <div className="empty-tx" style={{ marginTop: '3rem' }}>
           <div style={{ fontSize: '3rem' }}>📊</div>
-          <p>此月份尚無資料</p>
+          <p>此月份尚無收支資料</p>
         </div>
       </div>
     );

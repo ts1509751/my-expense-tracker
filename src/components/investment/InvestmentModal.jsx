@@ -1,10 +1,20 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useInvestment } from '../../context/InvestmentContext';
 import { X, Calculator, ArrowDownRight, ArrowUpRight, Sparkles } from 'lucide-react';
 import { findStockByCode, searchStocks } from '../../utils/stockDatabase';
+import InvestmentAccountModal from './InvestmentAccountModal';
 
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
+const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
+const roundPrice = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 10000) / 10000;
+
+const formatDecimal = (n) => {
+  const val = round2(n);
+  const isInt = Math.abs(val - Math.round(val)) < 1e-9;
+  return new Intl.NumberFormat('zh-TW', {
+    minimumFractionDigits: isInt ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+};
 
 export default function InvestmentModal({ transaction, onClose }) {
   const { addInvestment, updateInvestment, investmentAccounts, dcaPlans } = useInvestment();
@@ -25,13 +35,37 @@ export default function InvestmentModal({ transaction, onClose }) {
     return transaction?.symbol ? findStockByCode(transaction.symbol) : null;
   });
 
+  // New Phase 1 states: input mode ('shares' | 'amount'), currency ('TWD' | 'USD'), exchangeRate
+  const [inputMode, setInputMode] = useState(transaction?.inputMode || 'shares');
+  const [currency, setCurrency] = useState(transaction?.currency || 'TWD');
+  const [exchangeRate, setExchangeRate] = useState(
+    transaction?.exchangeRate ? String(transaction.exchangeRate) : ''
+  );
+
   const [date, setDate] = useState(transaction?.date || today);
   const [price, setPrice] = useState(transaction?.price ? String(transaction.price) : '');
   const [shares, setShares] = useState(transaction?.shares ? String(transaction.shares) : '');
-  const [fee, setFee] = useState(transaction?.fee !== undefined ? String(transaction.fee) : '20');
+  const [investedAmount, setInvestedAmount] = useState(() => {
+    if (transaction?.inputMode === 'amount' && transaction?.turnover !== undefined) {
+      return String(transaction.turnover);
+    }
+    if (transaction?.fixedAmount) {
+      return String(transaction.fixedAmount);
+    }
+    return '';
+  });
+  const [fee, setFee] = useState(transaction?.fee !== undefined ? String(transaction.fee) : '0');
   const [tax, setTax] = useState(transaction?.tax !== undefined ? String(transaction.tax) : '0');
   const [notes, setNotes] = useState(transaction?.notes || '');
   const [discountRate, setDiscountRate] = useState(1); // 1 = 100%, 0.6 = 6折, 0.28 = 2.8折, 0 = 免手續費
+  const [showAccountModal, setShowAccountModal] = useState(false);
+
+  // Ensure accountId stays valid if user adds/deletes accounts
+  useEffect(() => {
+    if (accounts.length > 0 && !accounts.some(a => a.id === accountId)) {
+      setAccountId(accounts[0].id);
+    }
+  }, [accounts, accountId]);
 
   // Filter autocomplete suggestions based on input
   const suggestions = useMemo(() => {
@@ -73,12 +107,19 @@ export default function InvestmentModal({ transaction, onClose }) {
     }, 250);
   };
 
-  // Compute base trade value - 無條件捨去至個位數
+  // Compute base trade value preserving 2 decimal places
   const numPrice = Number(price) || 0;
   const numShares = Number(shares) || 0;
-  const turnover = Math.floor(numPrice * numShares);
+  const numInvestedAmount = Number(investedAmount) || 0;
+  const turnover = inputMode === 'amount'
+    ? round2(numInvestedAmount)
+    : round2(numPrice * numShares);
 
-  // Auto calculate fee & tax when price, shares, action, assetType or discountRate changes (if user hasn't typed a completely custom one)
+  const impliedPrice = inputMode === 'amount' && numShares > 0 && turnover > 0
+    ? roundPrice(turnover / numShares)
+    : 0;
+
+  // Auto calculate fee & tax (Taiwan brokerage defaults for TWD)
   const autoCalculate = (rate = discountRate) => {
     if (turnover <= 0) {
       setFee('0');
@@ -86,14 +127,20 @@ export default function InvestmentModal({ transaction, onClose }) {
       return;
     }
 
-    // Fee: turnover * 0.001425 * rate, min 20 TWD (unless rate is 0), 無條件捨去至個位數
+    if (currency === 'USD') {
+      setFee('0');
+      setTax('0');
+      return;
+    }
+
+    // Fee: turnover * 0.001425 * rate, min 20 TWD (unless rate is 0)
     let rawFee = 0;
     if (rate > 0) {
       rawFee = Math.max(20, Math.floor(turnover * 0.001425 * rate));
     }
     setFee(String(rawFee));
 
-    // Tax: only for sell, 無條件捨去至個位數
+    // Tax: only for sell
     if (action === 'sell') {
       if (assetType === 'stock') {
         setTax(String(Math.floor(turnover * 0.003))); // 0.3%
@@ -112,18 +159,25 @@ export default function InvestmentModal({ transaction, onClose }) {
     autoCalculate(rate);
   };
 
-  // Compute final total amount - 無條件捨去至個位數
-  const numFee = Math.floor(Number(fee) || 0);
-  const numTax = Math.floor(Number(tax) || 0);
-  const totalAmount = Math.floor(
+  // Compute final total amount preserving 2 decimal places
+  const numFee = round2(fee);
+  const numTax = round2(tax);
+  const totalAmount = round2(
     action === 'buy'
       ? turnover + numFee
       : Math.max(0, turnover - numFee - numTax)
   );
 
+  const numExchangeRate = currency === 'USD' ? (Number(exchangeRate) || 0) : 0;
+  const twdTurnover = currency === 'USD' && numExchangeRate > 0 ? round2(turnover * numExchangeRate) : null;
+  const twdTotalAmount = currency === 'USD' && numExchangeRate > 0 ? round2(totalAmount * numExchangeRate) : null;
+  const currencyPrefix = currency === 'USD' ? 'US$' : 'NT$';
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!symbol.trim() || numPrice <= 0 || numShares <= 0 || !date) return;
+    if (!symbol.trim() || !date) return;
+    if (inputMode === 'shares' && (numPrice <= 0 || numShares <= 0)) return;
+    if (inputMode === 'amount' && numInvestedAmount <= 0) return;
 
     // Resolve symbol with auto-recognized stock name if code only
     const matched = findStockByCode(symbol) || detectedStock;
@@ -134,6 +188,10 @@ export default function InvestmentModal({ transaction, onClose }) {
     const selectedAcc = accounts.find(a => a.id === accountId);
     const accountName = selectedAcc?.name || '預設主帳戶';
 
+    const finalPrice = inputMode === 'amount'
+      ? (numShares > 0 ? roundPrice(turnover / numShares) : 0)
+      : numPrice;
+
     const data = {
       action,
       assetType,
@@ -141,13 +199,18 @@ export default function InvestmentModal({ transaction, onClose }) {
       accountId,
       accountName,
       isDCA: action === 'buy' ? isDCA : false,
+      inputMode,
+      currency,
+      exchangeRate: currency === 'USD' && numExchangeRate > 0 ? numExchangeRate : null,
       date,
-      price: numPrice,
+      price: finalPrice,
       shares: numShares,
-      fee: Math.floor(numFee),
-      tax: Math.floor(numTax),
-      turnover: Math.floor(turnover),
-      totalAmount: Math.floor(totalAmount),
+      fee: numFee,
+      tax: numTax,
+      turnover,
+      totalAmount,
+      twdTurnover: currency === 'USD' ? twdTurnover : turnover,
+      twdTotalAmount: currency === 'USD' ? twdTotalAmount : totalAmount,
       notes: notes.trim(),
     };
 
@@ -183,7 +246,7 @@ export default function InvestmentModal({ transaction, onClose }) {
           <div style={{ marginBottom: '1rem', background: 'var(--accent-blue-dim)', border: '1px solid var(--border-active)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span style={{ fontSize: '1.1rem' }}>💡</span>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
-              已帶入定期定額計劃：約定扣款 <strong>NT$ {formatRaw(transaction.fixedAmount)}</strong>，請填入本次實際扣款成交單價與股數。
+              已帶入定期定額計劃：約定扣款 <strong>NT$ {formatDecimal(transaction.fixedAmount)}</strong>，可使用股數模式或金額模式完成記帳。
             </div>
           </div>
         )}
@@ -207,8 +270,10 @@ export default function InvestmentModal({ transaction, onClose }) {
               className={`type-btn ${action === 'sell' ? 'active-expense' : ''}`}
               onClick={() => {
                 setAction('sell');
-                if (assetType === 'stock') setTax(String(Math.round(turnover * 0.003)));
-                else if (assetType === 'etf') setTax(String(Math.round(turnover * 0.001)));
+                if (currency === 'TWD') {
+                  if (assetType === 'stock') setTax(String(Math.floor(turnover * 0.003)));
+                  else if (assetType === 'etf') setTax(String(Math.floor(turnover * 0.001)));
+                }
               }}
             >
               <ArrowUpRight size={18} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
@@ -239,7 +304,17 @@ export default function InvestmentModal({ transaction, onClose }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem', marginBottom: '1rem' }}>
             {/* Account Selector */}
             <div className="modal-field" style={{ margin: 0 }}>
-              <label className="modal-label">所屬投資分帳戶</label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                <label className="modal-label" style={{ margin: 0 }}>所屬投資分帳戶</label>
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  style={{ fontSize: '0.72rem', padding: 0 }}
+                  onClick={() => setShowAccountModal(true)}
+                >
+                  ⚙️ 自訂/新增
+                </button>
+              </div>
               <select
                 className="modal-input"
                 value={accountId}
@@ -301,9 +376,10 @@ export default function InvestmentModal({ transaction, onClose }) {
                       setSymbol(p.symbol);
                       if (p.assetType) setAssetType(p.assetType);
                       if (p.accountId) setAccountId(p.accountId);
+                      if (p.fixedAmount) setInvestedAmount(String(p.fixedAmount));
                     }}
                   >
-                    📅 {p.symbol} (NT$ {formatRaw(p.fixedAmount)})
+                    📅 {p.symbol} (NT$ {formatDecimal(p.fixedAmount)})
                   </button>
                 ))}
               </div>
@@ -405,84 +481,195 @@ export default function InvestmentModal({ transaction, onClose }) {
             />
           </div>
 
-          {/* Price & Shares Row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
-            <div>
-              <label className="modal-label">成交股價 / 淨值</label>
-              <input
-                type="number"
-                step="any"
-                min="0.01"
-                className="modal-input"
-                placeholder="例如：600"
-                value={price}
-                onChange={e => setPrice(e.target.value)}
-                required
-              />
+          {/* Input Mode & Currency Row */}
+          <div className="inv-mode-currency-grid">
+            <div className="modal-field" style={{ margin: 0 }}>
+              <label className="modal-label">記錄模式</label>
+              <div className="inv-segmented-toggle">
+                <button
+                  type="button"
+                  className={`inv-seg-btn ${inputMode === 'shares' ? 'active' : ''}`}
+                  onClick={() => setInputMode('shares')}
+                >
+                  📊 股數模式
+                </button>
+                <button
+                  type="button"
+                  className={`inv-seg-btn ${inputMode === 'amount' ? 'active' : ''}`}
+                  onClick={() => setInputMode('amount')}
+                >
+                  💵 金額模式
+                </button>
+              </div>
             </div>
-            <div>
-              <label className="modal-label">成交股數 / 單位</label>
-              <input
-                type="number"
-                step="any"
-                min="1"
-                className="modal-input"
-                placeholder="例如：1000"
-                value={shares}
-                onChange={e => setShares(e.target.value)}
-                required
-              />
+
+            <div className="modal-field" style={{ margin: 0 }}>
+              <label className="modal-label">交易幣別</label>
+              <div className="inv-segmented-toggle">
+                <button
+                  type="button"
+                  className={`inv-seg-btn ${currency === 'TWD' ? 'active' : ''}`}
+                  onClick={() => setCurrency('TWD')}
+                >
+                  台幣 TWD
+                </button>
+                <button
+                  type="button"
+                  className={`inv-seg-btn ${currency === 'USD' ? 'active' : ''}`}
+                  onClick={() => {
+                    setCurrency('USD');
+                    if (!isEditing && fee === '20') setFee('0');
+                  }}
+                >
+                  美金 USD
+                </button>
+              </div>
             </div>
           </div>
+
+          {/* USD Exchange Rate (Optional) */}
+          {currency === 'USD' && (
+            <div className="modal-field inv-fx-box">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                <label className="modal-label" style={{ margin: 0 }}>美金匯率 (1 USD = ? TWD，選填)</label>
+                {numExchangeRate > 0 && twdTotalAmount !== null && (
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-green)' }}>
+                    ≈ NT$ {formatDecimal(twdTotalAmount)}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                className="modal-input"
+                placeholder="例如：32.5（填入後將同時顯示換算台幣金額）"
+                value={exchangeRate}
+                onChange={e => setExchangeRate(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Shares Mode vs Amount Mode Inputs */}
+          {inputMode === 'shares' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
+              <div>
+                <label className="modal-label">成交股價 / 淨值 ({currency})</label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.0001"
+                  className="modal-input"
+                  placeholder="例如：92.67"
+                  value={price}
+                  onChange={e => setPrice(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className="modal-label">成交股數 / 單位（可填小數）</label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.000001"
+                  className="modal-input"
+                  placeholder="例如：53 或 0.25"
+                  value={shares}
+                  onChange={e => setShares(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
+              <div>
+                <label className="modal-label">
+                  {action === 'buy' ? `投入金額 (${currency})` : `賣出金額 (${currency})`} *
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  className="modal-input"
+                  placeholder="例如：4951"
+                  value={investedAmount}
+                  onChange={e => setInvestedAmount(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className="modal-label">成交股數（選填，可填小數）</label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  className="modal-input"
+                  placeholder="可留空或填如 0.285"
+                  value={shares}
+                  onChange={e => setShares(e.target.value)}
+                />
+                {impliedPrice > 0 && (
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                    換算單價：約 {currencyPrefix} {formatDecimal(impliedPrice)} / 股
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Fee & Tax Section */}
           <div className="desktop-card" style={{ padding: '1rem', marginBottom: '1rem', background: 'var(--bg-pill)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
               <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                手續費與稅金試算
+                手續費與稅金{currency === 'TWD' ? '試算' : ` (${currency})`}
               </span>
-              <button
-                type="button"
-                className="btn-ghost"
-                style={{ padding: '0.2rem 0.6rem', fontSize: '0.75rem' }}
-                onClick={() => autoCalculate()}
-              >
-                <Calculator size={13} style={{ display: 'inline', marginRight: '3px' }} />
-                自動試算
-              </button>
+              {currency === 'TWD' && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ padding: '0.2rem 0.6rem', fontSize: '0.75rem' }}
+                  onClick={() => autoCalculate()}
+                >
+                  <Calculator size={13} style={{ display: 'inline', marginRight: '3px' }} />
+                  自動試算
+                </button>
+              )}
             </div>
 
-            {/* Fee discount pills */}
-            <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', alignSelf: 'center', marginRight: '0.2rem' }}>券商折數:</span>
-              {[
-                { r: 1, label: '原價' },
-                { r: 0.6, label: '6折' },
-                { r: 0.28, label: '2.8折' },
-                { r: 0, label: '免手續費' },
-              ].map(d => (
-                <button
-                  key={d.r}
-                  type="button"
-                  className="cat-pill"
-                  style={{
-                    padding: '0.25rem 0.55rem',
-                    fontSize: '0.72rem',
-                    background: discountRate === d.r ? 'var(--accent-blue)' : 'var(--bg-input)',
-                    color: discountRate === d.r ? '#fff' : 'var(--text-secondary)',
-                  }}
-                  onClick={() => applyDiscount(d.r)}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
+            {/* Fee discount pills (for TWD stocks) */}
+            {currency === 'TWD' && (
+              <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', alignSelf: 'center', marginRight: '0.2rem' }}>券商折數:</span>
+                {[
+                  { r: 1, label: '原價' },
+                  { r: 0.6, label: '6折' },
+                  { r: 0.28, label: '2.8折' },
+                  { r: 0, label: '免手續費' },
+                ].map(d => (
+                  <button
+                    key={d.r}
+                    type="button"
+                    className="cat-pill"
+                    style={{
+                      padding: '0.25rem 0.55rem',
+                      fontSize: '0.72rem',
+                      background: discountRate === d.r ? 'var(--accent-blue)' : 'var(--bg-input)',
+                      color: discountRate === d.r ? '#fff' : 'var(--text-secondary)',
+                    }}
+                    onClick={() => applyDiscount(d.r)}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: action === 'sell' ? '1fr 1fr' : '1fr', gap: '0.75rem' }}>
               <div>
-                <label className="modal-label" style={{ fontSize: '0.72rem' }}>手續費 (TWD)</label>
+                <label className="modal-label" style={{ fontSize: '0.72rem' }}>手續費 ({currency})</label>
                 <input
                   type="number"
+                  step="any"
                   min="0"
                   className="modal-input"
                   style={{ padding: '0.6rem' }}
@@ -492,9 +679,10 @@ export default function InvestmentModal({ transaction, onClose }) {
               </div>
               {action === 'sell' && (
                 <div>
-                  <label className="modal-label" style={{ fontSize: '0.72rem' }}>證券交易稅 (TWD)</label>
+                  <label className="modal-label" style={{ fontSize: '0.72rem' }}>證券交易稅 ({currency})</label>
                   <input
                     type="number"
+                    step="any"
                     min="0"
                     className="modal-input"
                     style={{ padding: '0.6rem' }}
@@ -515,6 +703,8 @@ export default function InvestmentModal({ transaction, onClose }) {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
             marginBottom: '1rem',
           }}>
             <div>
@@ -522,11 +712,19 @@ export default function InvestmentModal({ transaction, onClose }) {
                 {action === 'buy' ? '預計扣款總金額 (含手續費)' : '預計實收總金額 (扣除稅費)'}
               </div>
               <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                NT$ {new Intl.NumberFormat('zh-TW').format(Math.round(totalAmount))}
+                {currencyPrefix} {formatDecimal(totalAmount)}
               </div>
+              {currency === 'USD' && twdTotalAmount !== null && (
+                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent-blue)', marginTop: '0.15rem' }}>
+                  ≈ NT$ {formatDecimal(twdTotalAmount)} <span style={{ fontWeight: 500, color: 'var(--text-muted)' }}>(匯率 {numExchangeRate})</span>
+                </div>
+              )}
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'right' }}>
-              本金: ${new Intl.NumberFormat('zh-TW').format(Math.round(turnover))}
+              <div>本金: {currencyPrefix} {formatDecimal(turnover)}</div>
+              {currency === 'USD' && twdTurnover !== null && (
+                <div>約 NT$ {formatDecimal(twdTurnover)}</div>
+              )}
             </div>
           </div>
 
@@ -558,6 +756,14 @@ export default function InvestmentModal({ transaction, onClose }) {
           </div>
         </form>
       </div>
+
+      {/* Inline Investment Account Customization Modal */}
+      {showAccountModal && (
+        <InvestmentAccountModal
+          isOpen={showAccountModal}
+          onClose={() => setShowAccountModal(false)}
+        />
+      )}
     </div>
   );
 }

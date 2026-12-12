@@ -5,11 +5,31 @@ import InvestmentAccountModal from './InvestmentAccountModal';
 import DcaPlanModal from './DcaPlanModal';
 import { Plus, Edit2, Trash2, Layers, History, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
 
-const formatMoney = (n) =>
-  new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(n);
+const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
 
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
+const formatDecimal = (n) => {
+  const val = round2(n);
+  const isInt = Math.abs(val - Math.round(val)) < 1e-9;
+  return new Intl.NumberFormat('zh-TW', {
+    minimumFractionDigits: isInt ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+};
+
+const formatCurrency = (n, currency = 'TWD') => {
+  const val = round2(n);
+  const absFormatted = formatDecimal(Math.abs(val));
+  const prefix = currency === 'USD' ? 'US$' : 'NT$';
+  return val < 0 ? `-${prefix}${absFormatted}` : `${prefix}${absFormatted}`;
+};
+
+const formatShares = (n) => {
+  const val = Math.round(((Number(n) || 0) + Number.EPSILON) * 1000000) / 1000000;
+  return new Intl.NumberFormat('zh-TW', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 6,
+  }).format(val);
+};
 
 // Normalize query: full-width to half-width, lowercase, trim
 function normalizeQuery(str) {
@@ -29,6 +49,8 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
     holdings,
     totalCostBasis,
     totalRealizedPnL,
+    totalUsdCostUnconverted,
+    totalUsdRealizedPnLUnconverted,
     deleteInvestment,
     investmentAccounts,
     selectedAccountId,
@@ -39,6 +61,11 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
 
   const plans = Array.isArray(dcaPlans) ? dcaPlans : [];
   const accounts = Array.isArray(investmentAccounts) ? investmentAccounts : [];
+
+  const resolveAccountName = (tx) => {
+    const matched = accounts.find(a => a.id === (tx.accountId || 'default'));
+    return matched?.name || tx.accountName || '預設主帳戶';
+  };
 
   const [activeTab, setActiveTab] = useState('holdings'); // 'holdings' | 'history'
   const [showModal, setShowModal] = useState(false);
@@ -88,9 +115,9 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
     setActiveTab('history');
   };
 
-  // Filter open holdings (currently holding shares > 0)
-  const openHoldings = holdings.filter(h => h.currentShares > 0);
-  const closedHoldings = holdings.filter(h => h.currentShares === 0 && (h.sellCount > 0));
+  // Filter open holdings (currently holding shares > 0 OR tracked via amount mode with cost > 0)
+  const openHoldings = holdings.filter(h => h.currentShares > 0 || h.totalCost > 0);
+  const closedHoldings = holdings.filter(h => h.currentShares === 0 && h.totalCost === 0 && h.sellCount > 0);
 
   // Extract all unique stock symbols from active investments
   const allSymbols = useMemo(() => {
@@ -101,18 +128,19 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
     return Array.from(set);
   }, [activeInvestments]);
 
-  // Filter investments by search query (symbol, notes, accountName, or dca)
+  // Filter investments by search query (symbol, notes, accountName, currency, or dca)
   const normalizedSearch = normalizeQuery(searchQuery);
   const filteredInvestments = useMemo(() => {
     if (!normalizedSearch) return activeInvestments;
     return activeInvestments.filter(tx => {
       const sym = normalizeQuery(tx.symbol || '');
       const notes = normalizeQuery(tx.notes || '');
-      const accName = normalizeQuery(tx.accountName || '');
+      const accName = normalizeQuery(resolveAccountName(tx));
+      const curTag = normalizeQuery(tx.currency === 'USD' ? 'usd 美金 美元' : 'twd 台幣');
       const dcaTag = tx.isDCA ? '定期定額 dca' : '單筆';
-      return sym.includes(normalizedSearch) || notes.includes(normalizedSearch) || accName.includes(normalizedSearch) || dcaTag.includes(normalizedSearch);
+      return sym.includes(normalizedSearch) || notes.includes(normalizedSearch) || accName.includes(normalizedSearch) || dcaTag.includes(normalizedSearch) || curTag.includes(normalizedSearch);
     });
-  }, [activeInvestments, normalizedSearch]);
+  }, [activeInvestments, normalizedSearch, accounts]);
 
   // Compute breakdown metrics for queried stock
   const summaryStats = useMemo(() => {
@@ -125,46 +153,56 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
     let sellAmount = 0;
     let totalFees = 0;
     let totalTaxes = 0;
+    const currencies = new Set();
 
     filteredInvestments.forEach(tx => {
+      const cur = tx.currency || 'TWD';
+      currencies.add(cur);
       const shares = Number(tx.shares || 0);
-      const turnover = Number(tx.turnover || (tx.price * shares) || 0);
-      const fee = Number(tx.fee || 0);
-      const tax = Number(tx.tax || 0);
-      totalFees += fee;
-      totalTaxes += tax;
+      const hasStoredTo = tx.turnover !== undefined && tx.turnover !== null && tx.turnover !== '';
+      const turnover = hasStoredTo ? Number(tx.turnover) : round2((Number(tx.price) || 0) * shares);
+      const fee = round2(tx.fee || 0);
+      const tax = round2(tx.tax || 0);
+      const hasStoredTotal = tx.totalAmount !== undefined && tx.totalAmount !== null && tx.totalAmount !== '';
+      totalFees = round2(totalFees + fee);
+      totalTaxes = round2(totalTaxes + tax);
 
       if (tx.action === 'buy') {
         buyShares += shares;
-        buyTurnover += turnover;
-        buyAmount += Number(tx.totalAmount || (turnover + fee));
+        buyTurnover = round2(buyTurnover + turnover);
+        buyAmount = round2(buyAmount + (hasStoredTotal ? Number(tx.totalAmount) : round2(turnover + fee)));
       } else if (tx.action === 'sell') {
         sellShares += shares;
-        sellAmount += Number(tx.totalAmount || (turnover - fee - tax));
+        sellAmount = round2(sellAmount + (hasStoredTotal ? Number(tx.totalAmount) : Math.max(0, round2(turnover - fee - tax))));
       }
     });
 
-    const remainingShares = Math.max(0, buyShares - sellShares);
+    const summaryCurrency = currencies.size === 1 ? Array.from(currencies)[0] : 'TWD';
+    const remainingShares = Math.max(0, Math.round(((buyShares - sellShares) + Number.EPSILON) * 1000000) / 1000000);
     const avgBuyPrice = buyShares > 0 ? (buyTurnover / buyShares) : 0;
-    const estimatedHoldingCost = remainingShares > 0 ? Math.floor(avgBuyPrice * remainingShares) : 0;
 
-    // Look for matching holding for realized PnL
+    // Look for matching holding for realized PnL & cost
     const matchedHolding = holdings.find(h =>
       normalizeQuery(h.symbol).includes(normalizedSearch) ||
       normalizedSearch.includes(normalizeQuery(h.symbol))
     );
 
+    const estimatedHoldingCost = matchedHolding
+      ? matchedHolding.totalCost
+      : (remainingShares > 0 ? round2(avgBuyPrice * remainingShares) : Math.max(0, round2(buyAmount - sellAmount)));
+
     return {
+      currency: summaryCurrency,
       buyShares,
-      buyAmount: Math.floor(buyAmount),
-      buyTurnover: Math.floor(buyTurnover),
+      buyAmount: round2(buyAmount),
+      buyTurnover: round2(buyTurnover),
       avgBuyPrice,
       sellShares,
-      sellAmount: Math.floor(sellAmount),
+      sellAmount: round2(sellAmount),
       remainingShares,
       estimatedHoldingCost,
-      totalFees: Math.floor(totalFees),
-      totalTaxes: Math.floor(totalTaxes),
+      totalFees: round2(totalFees),
+      totalTaxes: round2(totalTaxes),
       realizedPnL: matchedHolding ? matchedHolding.realizedPnL : null,
       matchedHolding,
     };
@@ -238,7 +276,12 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
               {selectedAccountId === 'all' ? '全部庫存' : accounts.find(a => a.id === selectedAccountId)?.name || '分帳戶庫存'}
             </span>
           </div>
-          <div className="inv-hero-val">{formatMoney(totalCostBasis)}</div>
+          <div className="inv-hero-val">{formatCurrency(totalCostBasis, 'TWD')}</div>
+          {totalUsdCostUnconverted > 0 && (
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--accent-blue)', marginTop: '0.15rem' }}>
+              + {formatCurrency(totalUsdCostUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
+            </div>
+          )}
           <div className="inv-hero-sub">共持有 {openHoldings.length} 檔標的</div>
         </div>
 
@@ -250,8 +293,13 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             </span>
           </div>
           <div className={`inv-hero-val ${totalRealizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-            {totalRealizedPnL >= 0 ? '+' : ''}{formatMoney(totalRealizedPnL)}
+            {totalRealizedPnL > 0 ? '+' : ''}{formatCurrency(totalRealizedPnL, 'TWD')}
           </div>
+          {totalUsdRealizedPnLUnconverted !== 0 && (
+            <div style={{ fontSize: '0.84rem', fontWeight: 700, color: totalUsdRealizedPnLUnconverted >= 0 ? 'var(--accent-green)' : 'var(--accent-red)', marginTop: '0.15rem' }}>
+              {totalUsdRealizedPnLUnconverted > 0 ? '+' : ''}{formatCurrency(totalUsdRealizedPnLUnconverted, 'USD')} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-muted)' }}>(未填匯率)</span>
+            </div>
+          )}
           <div className="inv-hero-sub">已結算賣出之盈虧</div>
         </div>
       </div>
@@ -294,56 +342,85 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             </div>
           ) : (
             <div className="holdings-cards-grid">
-              {openHoldings.map(h => (
-                <div key={h.symbol} className="desktop-card holding-card">
-                  <div className="holding-card-top">
-                    <div>
-                      <div className="holding-symbol">{h.symbol}</div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
-                        <span className="holding-type-tag">
-                          {h.assetType === 'etf' ? '📊 ETF' : h.assetType === 'fund' ? '🌱 基金' : '📈 股票'}
-                        </span>
-                        {h.dcaCount > 0 && (
-                          <span className="holding-dca-tag">
-                            📅 定期定額 {h.dcaCount} 筆
+              {openHoldings.map(h => {
+                const cur = h.currency || 'TWD';
+                const isAmountOnly = h.currentShares <= 0 && h.totalCost > 0;
+                return (
+                  <div key={h.key || `${h.symbol}_${cur}`} className="desktop-card holding-card">
+                    <div className="holding-card-top">
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <div className="holding-symbol">{h.symbol}</div>
+                          {cur === 'USD' && (
+                            <span className="inv-currency-tag usd">USD</span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
+                          <span className="holding-type-tag">
+                            {h.assetType === 'etf' ? '📊 ETF' : h.assetType === 'fund' ? '🌱 基金' : '📈 股票'}
                           </span>
+                          {h.dcaCount > 0 && (
+                            <span className="holding-dca-tag">
+                              📅 定期定額 {h.dcaCount} 筆
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        {isAmountOnly ? (
+                          <>
+                            <div className="holding-shares-count" style={{ fontSize: '0.95rem', color: 'var(--accent-blue)' }}>金額記帳</div>
+                            <div className="holding-sub-label">未填股數</div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="holding-shares-count">{formatShares(h.currentShares)} <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>股</span></div>
+                            <div className="holding-sub-label">持有股數</div>
+                          </>
                         )}
                       </div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="holding-shares-count">{formatRaw(h.currentShares)} <span style={{ fontSize: '0.8rem', fontWeight: 500 }}>股</span></div>
-                      <div className="holding-sub-label">持有股數</div>
-                    </div>
-                  </div>
 
-                  <div className="holding-stats-grid">
-                    <div className="holding-stat-item">
-                      <span className="h-stat-label">平均成本價</span>
-                      <span className="h-stat-val">${h.avgPrice.toFixed(2)}</span>
+                    <div className="holding-stats-grid">
+                      <div className="holding-stat-item">
+                        <span className="h-stat-label">平均成本價</span>
+                        <span className="h-stat-val">
+                          {h.currentShares > 0
+                            ? `${cur === 'USD' ? 'US$' : '$'}${formatDecimal(h.avgPrice)}`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div className="holding-stat-item">
+                        <span className="h-stat-label">總持股成本</span>
+                        <span className="h-stat-val">
+                          {formatCurrency(h.totalCost, cur)}
+                          {cur === 'USD' && h.totalCostTwd > 0 && (
+                            <span style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-muted)' }}>
+                              ≈ {formatCurrency(h.totalCostTwd, 'TWD')}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="holding-stat-item">
+                        <span className="h-stat-label">已實現損益</span>
+                        <span className={`h-stat-val ${h.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+                          {h.realizedPnL > 0 ? '+' : ''}{formatCurrency(h.realizedPnL, cur)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="holding-stat-item">
-                      <span className="h-stat-label">總持股成本</span>
-                      <span className="h-stat-val">{formatMoney(h.totalCost)}</span>
-                    </div>
-                    <div className="holding-stat-item">
-                      <span className="h-stat-label">已實現損益</span>
-                      <span className={`h-stat-val ${h.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                        {h.realizedPnL >= 0 ? '+' : ''}{formatMoney(h.realizedPnL)}
-                      </span>
-                    </div>
-                  </div>
 
-                  {/* Quick drill-down to history */}
-                  <button
-                    type="button"
-                    className="holding-view-detail-btn"
-                    onClick={() => handleViewStockHistory(h.symbol)}
-                  >
-                    <span>查看各項交易明細</span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              ))}
+                    {/* Quick drill-down to history */}
+                    <button
+                      type="button"
+                      className="holding-view-detail-btn"
+                      onClick={() => handleViewStockHistory(h.symbol)}
+                    >
+                      <span>查看各項交易明細</span>
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -352,31 +429,34 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             <div style={{ marginTop: '2rem' }}>
               <span className="prompt-title">已出清標的歷史</span>
               <div className="holdings-cards-grid" style={{ marginTop: '0.5rem' }}>
-                {closedHoldings.map(h => (
-                  <div key={h.symbol} className="desktop-card holding-card" style={{ opacity: 0.85 }}>
-                    <div className="holding-card-top">
-                      <div>
-                        <div className="holding-symbol">{h.symbol}</div>
-                        <span className="holding-type-tag" style={{ background: 'var(--bg-pill)' }}>已出清</span>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div className={`holding-shares-count ${h.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
-                          {h.realizedPnL >= 0 ? '+' : ''}{formatMoney(h.realizedPnL)}
+                {closedHoldings.map(h => {
+                  const cur = h.currency || 'TWD';
+                  return (
+                    <div key={h.key || `${h.symbol}_${cur}`} className="desktop-card holding-card" style={{ opacity: 0.85 }}>
+                      <div className="holding-card-top">
+                        <div>
+                          <div className="holding-symbol">{h.symbol}</div>
+                          <span className="holding-type-tag" style={{ background: 'var(--bg-pill)' }}>已出清</span>
                         </div>
-                        <div className="holding-sub-label">最終實現損益</div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div className={`holding-shares-count ${h.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`}>
+                            {h.realizedPnL > 0 ? '+' : ''}{formatCurrency(h.realizedPnL, cur)}
+                          </div>
+                          <div className="holding-sub-label">最終實現損益</div>
+                        </div>
                       </div>
-                    </div>
 
-                    <button
-                      type="button"
-                      className="holding-view-detail-btn"
-                      onClick={() => handleViewStockHistory(h.symbol)}
-                    >
-                      <span>查看歷史買賣紀錄</span>
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        className="holding-view-detail-btn"
+                        onClick={() => handleViewStockHistory(h.symbol)}
+                      >
+                        <span>查看歷史買賣紀錄</span>
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -449,33 +529,42 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
               <div className="stock-summary-metrics-grid">
                 <div className="stock-summary-metric">
                   <div className="metric-lbl">累計買進</div>
-                  <div className="metric-val">{formatRaw(summaryStats.buyShares)} <span className="metric-unit">股</span></div>
-                  <div className="metric-sub">總支出 {formatMoney(summaryStats.buyAmount)} (均價 ${summaryStats.avgBuyPrice.toFixed(2)})</div>
+                  <div className="metric-val">
+                    {summaryStats.buyShares > 0
+                      ? <>{formatShares(summaryStats.buyShares)} <span className="metric-unit">股</span></>
+                      : <span style={{ fontSize: '0.95rem' }}>金額記帳</span>}
+                  </div>
+                  <div className="metric-sub">
+                    總支出 {formatCurrency(summaryStats.buyAmount, summaryStats.currency)}
+                    {summaryStats.avgBuyPrice > 0 ? ` (均價 $${formatDecimal(summaryStats.avgBuyPrice)})` : ''}
+                  </div>
                 </div>
 
                 <div className="stock-summary-metric">
                   <div className="metric-lbl">累計賣出</div>
-                  <div className="metric-val">{formatRaw(summaryStats.sellShares)} <span className="metric-unit">股</span></div>
-                  <div className="metric-sub">實收回款 {formatMoney(summaryStats.sellAmount)}</div>
+                  <div className="metric-val">{formatShares(summaryStats.sellShares)} <span className="metric-unit">股</span></div>
+                  <div className="metric-sub">實收回款 {formatCurrency(summaryStats.sellAmount, summaryStats.currency)}</div>
                 </div>
 
                 <div className="stock-summary-metric">
                   <div className="metric-lbl">目前剩餘庫存</div>
-                  <div className={`metric-val ${summaryStats.remainingShares > 0 ? 'text-primary' : 'text-muted'}`}>
-                    {formatRaw(summaryStats.remainingShares)} <span className="metric-unit">股</span>
+                  <div className={`metric-val ${summaryStats.remainingShares > 0 || summaryStats.estimatedHoldingCost > 0 ? 'text-primary' : 'text-muted'}`}>
+                    {summaryStats.remainingShares > 0
+                      ? <>{formatShares(summaryStats.remainingShares)} <span className="metric-unit">股</span></>
+                      : (summaryStats.estimatedHoldingCost > 0 ? <span style={{ fontSize: '0.95rem' }}>金額記帳</span> : <>0 <span className="metric-unit">股</span></>)}
                   </div>
                   <div className="metric-sub">
-                    {summaryStats.remainingShares > 0
-                      ? `庫存成本 ${formatMoney(summaryStats.estimatedHoldingCost)}`
+                    {summaryStats.remainingShares > 0 || summaryStats.estimatedHoldingCost > 0
+                      ? `庫存成本 ${formatCurrency(summaryStats.estimatedHoldingCost, summaryStats.currency)}`
                       : '已全數結清'}
                   </div>
                 </div>
 
                 <div className="stock-summary-metric">
                   <div className="metric-lbl">累計稅費支出</div>
-                  <div className="metric-val">{formatMoney(summaryStats.totalFees + summaryStats.totalTaxes)}</div>
+                  <div className="metric-val">{formatCurrency(summaryStats.totalFees + summaryStats.totalTaxes, summaryStats.currency)}</div>
                   <div className="metric-sub">
-                    手續費 ${formatRaw(summaryStats.totalFees)} {summaryStats.totalTaxes > 0 ? `· 證交稅 $${formatRaw(summaryStats.totalTaxes)}` : ''}
+                    手續費 {formatCurrency(summaryStats.totalFees, summaryStats.currency)} {summaryStats.totalTaxes > 0 ? `· 證交稅 ${formatCurrency(summaryStats.totalTaxes, summaryStats.currency)}` : ''}
                   </div>
                 </div>
 
@@ -483,7 +572,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                   <div className="stock-summary-metric" style={{ gridColumn: '1 / -1' }}>
                     <div className="metric-lbl">已結算實現損益</div>
                     <div className={`metric-val ${summaryStats.realizedPnL >= 0 ? 'text-success' : 'text-danger'}`} style={{ fontSize: '1.25rem' }}>
-                      {summaryStats.realizedPnL >= 0 ? '+' : ''}{formatMoney(summaryStats.realizedPnL)}
+                      {summaryStats.realizedPnL > 0 ? '+' : ''}{formatCurrency(summaryStats.realizedPnL, summaryStats.currency)}
                     </div>
                   </div>
                 )}
@@ -510,57 +599,92 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             </div>
           ) : (
             <div className="tx-list">
-              {filteredInvestments.map(tx => (
-                <div key={tx.id} className="tx-item investment-tx-item">
-                  <div className={`tx-icon ${tx.action === 'buy' ? 'inv-action-buy' : 'inv-action-sell'}`}>
-                    {tx.action === 'buy' ? <ArrowDownRight size={22} /> : <ArrowUpRight size={22} />}
-                  </div>
+              {filteredInvestments.map(tx => {
+                const cur = tx.currency || 'TWD';
+                const isAmountMode = tx.inputMode === 'amount';
+                const hasRate = cur === 'USD' && (Number(tx.exchangeRate) > 0 || (tx.twdTotalAmount !== undefined && tx.twdTotalAmount !== null));
+                const twdEq = hasRate
+                  ? (tx.twdTotalAmount !== undefined && tx.twdTotalAmount !== null
+                    ? Number(tx.twdTotalAmount)
+                    : round2(Number(tx.totalAmount || 0) * Number(tx.exchangeRate)))
+                  : null;
+                const displayAccName = resolveAccountName(tx);
 
-                  <div className="tx-info">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <span className="tx-name">{tx.symbol}</span>
-                      <span className={tx.action === 'buy' ? 'inv-badge-green' : 'inv-badge-red'}>
-                        {tx.action === 'buy' ? '買進' : '賣出'}
-                      </span>
-                      {tx.isDCA && (
-                        <span className="inv-badge-dca">
-                          📅 定期定額
+                return (
+                  <div key={tx.id} className="tx-item investment-tx-item">
+                    <div className={`tx-icon ${tx.action === 'buy' ? 'inv-action-buy' : 'inv-action-sell'}`}>
+                      {tx.action === 'buy' ? <ArrowDownRight size={22} /> : <ArrowUpRight size={22} />}
+                    </div>
+
+                    <div className="tx-info">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <span className="tx-name">{tx.symbol}</span>
+                        <span className={tx.action === 'buy' ? 'inv-badge-green' : 'inv-badge-red'}>
+                          {tx.action === 'buy' ? '買進' : '賣出'}
                         </span>
+                        {cur === 'USD' && (
+                          <span className="inv-currency-tag usd">USD</span>
+                        )}
+                        {isAmountMode && (
+                          <span className="inv-mode-tag">金額模式</span>
+                        )}
+                        {tx.isDCA && (
+                          <span className="inv-badge-dca">
+                            📅 定期定額
+                          </span>
+                        )}
+                        <span className="inv-account-tag">
+                          💼 {displayAccName}
+                        </span>
+                      </div>
+                      <div className="tx-meta">
+                        {isAmountMode ? (
+                          <>
+                            {tx.date} · 投入 {formatCurrency(tx.turnover ?? tx.totalAmount, cur)}
+                            {Number(tx.shares) > 0 ? ` · ${formatShares(tx.shares)} 股` : ''}
+                          </>
+                        ) : (
+                          <>
+                            {tx.date} · 單價 {cur === 'USD' ? 'US$' : '$'}{formatDecimal(tx.price)} · {formatShares(tx.shares)} 股
+                          </>
+                        )}
+                      </div>
+                      {(Number(tx.fee) > 0 || Number(tx.tax) > 0) && (
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                          手續費: {formatCurrency(tx.fee, cur)} {Number(tx.tax) > 0 ? `· 證交稅: ${formatCurrency(tx.tax, cur)}` : ''}
+                        </div>
                       )}
-                      <span className="inv-account-tag">
-                        💼 {tx.accountName || '主帳戶'}
-                      </span>
+                      {tx.notes && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem', fontStyle: 'italic' }}>
+                          💬 {tx.notes}
+                        </div>
+                      )}
                     </div>
-                    <div className="tx-meta">
-                      {tx.date} · 單價 ${formatRaw(tx.price)} · {formatRaw(tx.shares)} 股
-                    </div>
-                    {(tx.fee > 0 || tx.tax > 0) && (
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                        手續費: ${formatRaw(tx.fee)} {tx.tax > 0 ? `· 證交稅: $${formatRaw(tx.tax)}` : ''}
-                      </div>
-                    )}
-                    {tx.notes && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.2rem', fontStyle: 'italic' }}>
-                        💬 {tx.notes}
-                      </div>
-                    )}
-                  </div>
 
-                  <div className="tx-right">
-                    <div className={`tx-amount ${tx.action === 'buy' ? 'expense' : 'income'}`}>
-                      {tx.action === 'buy' ? '-' : '+'}{formatMoney(tx.totalAmount)}
-                    </div>
-                    <div className="tx-action-btns">
-                      <button className="tx-mini-btn edit" onClick={() => handleEdit(tx)} aria-label="編輯">
-                        <Edit2 size={13} />
-                      </button>
-                      <button className="tx-mini-btn" onClick={() => deleteInvestment(tx.id)} aria-label="刪除">
-                        <Trash2 size={13} />
-                      </button>
+                    <div className="tx-right">
+                      <div style={{ textAlign: 'right' }}>
+                        <div className={`tx-amount ${tx.action === 'buy' ? 'expense' : 'income'}`}>
+                          {tx.action === 'buy' ? '-' : '+'}{formatCurrency(tx.totalAmount, cur)}
+                        </div>
+                        {cur === 'USD' && twdEq !== null && (
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
+                            ≈ {formatCurrency(twdEq, 'TWD')}
+                            {Number(tx.exchangeRate) > 0 ? ` (@${tx.exchangeRate})` : ''}
+                          </div>
+                        )}
+                      </div>
+                      <div className="tx-action-btns">
+                        <button className="tx-mini-btn edit" onClick={() => handleEdit(tx)} aria-label="編輯">
+                          <Edit2 size={13} />
+                        </button>
+                        <button className="tx-mini-btn" onClick={() => deleteInvestment(tx.id)} aria-label="刪除">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

@@ -45,6 +45,16 @@ export const ExpenseProvider = ({ children }) => {
     }
   });
 
+  // Custom Accounts (Bank & E-Wallet): [{ id, name, type: 'bank' | 'ewallet', institution, color }]
+  const [accounts, setAccounts] = useState(() => {
+    try {
+      const saved = localStorage.getItem('accounts');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
   // Recurring Expenses: [{ id, name, amount, type, category, paymentMethod, cardId, dayOfMonth, active, lastRecordedMonth }]
   const [recurringExpenses, setRecurringExpenses] = useState(() => {
     try {
@@ -111,6 +121,10 @@ export const ExpenseProvider = ({ children }) => {
   }, [creditCards]);
 
   useEffect(() => {
+    localStorage.setItem('accounts', JSON.stringify(accounts));
+  }, [accounts]);
+
+  useEffect(() => {
     localStorage.setItem('recurringExpenses', JSON.stringify(recurringExpenses));
   }, [recurringExpenses]);
 
@@ -166,6 +180,9 @@ export const ExpenseProvider = ({ children }) => {
           if (Array.isArray(data.creditCards)) {
             setCreditCards(data.creditCards);
           }
+          if (Array.isArray(data.accounts)) {
+            setAccounts(data.accounts);
+          }
           if (Array.isArray(data.recurringExpenses)) {
             setRecurringExpenses(data.recurringExpenses);
           }
@@ -176,6 +193,7 @@ export const ExpenseProvider = ({ children }) => {
           categories: categories.length ? categories : DEFAULT_CATEGORIES,
           categoryIcons: categoryIcons,
           creditCards: [],
+          accounts: [],
           recurringExpenses: [],
         }, { merge: true }).catch(err => console.error('Failed to init user settings:', err));
       }
@@ -452,13 +470,61 @@ export const ExpenseProvider = ({ children }) => {
     }
   };
 
-  // Monthly credit card usage calculation
+  // ── Custom Accounts Management (Bank & E-Wallet) ──
+  const addAccount = async ({ name, type = 'bank', institution = '', color }) => {
+    const newAcc = {
+      id: `${type}_` + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+      name: name.trim(),
+      type: type === 'ewallet' ? 'ewallet' : 'bank',
+      institution: (institution || '').trim(),
+      color: color || (type === 'ewallet' ? '#059669' : '#0284c7'),
+    };
+    const updated = [...accounts, newAcc];
+    setAccounts(updated);
+
+    if (user) {
+      try {
+        await setDoc(doc(db, 'user_budgets', user.uid), { accounts: updated }, { merge: true });
+      } catch (err) {
+        console.error('Failed to add account:', err);
+      }
+    }
+    return newAcc;
+  };
+
+  const updateAccount = async (id, data) => {
+    const updated = accounts.map(a => a.id === id ? { ...a, ...data } : a);
+    setAccounts(updated);
+
+    if (user) {
+      try {
+        await setDoc(doc(db, 'user_budgets', user.uid), { accounts: updated }, { merge: true });
+      } catch (err) {
+        console.error('Failed to update account:', err);
+      }
+    }
+  };
+
+  const deleteAccount = async (id) => {
+    const updated = accounts.filter(a => a.id !== id);
+    setAccounts(updated);
+
+    if (user) {
+      try {
+        await setDoc(doc(db, 'user_budgets', user.uid), { accounts: updated }, { merge: true });
+      } catch (err) {
+        console.error('Failed to delete account:', err);
+      }
+    }
+  };
+
+  // Monthly credit card usage calculation (only counts actual credit card expenses, never card-bill transfers)
   const cardUsageMap = useMemo(() => {
     const usage = {};
     creditCards.forEach(card => {
-      // Sum transactions in current viewing month for this card
+      // Sum expense transactions in current viewing month for this card
       const used = filteredTransactions
-        .filter(t => t.paymentMethod === 'credit' && t.cardId === card.id)
+        .filter(t => t.type === 'expense' && t.paymentMethod === 'credit' && t.cardId === card.id)
         .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
       const limit = Number(card.limit) || 0;
@@ -648,6 +714,8 @@ export const ExpenseProvider = ({ children }) => {
     categories, addCategory, updateCategory, deleteCategory, categoryIcons,
     // Credit Cards & Limits
     creditCards, addCreditCard, updateCreditCard, deleteCreditCard, cardUsageMap,
+    // Bank & E-Wallet Custom Accounts
+    accounts, addAccount, updateAccount, deleteAccount,
     // Recurring / Fixed Expenses (Auto Bookkeeping)
     recurringExpenses, addRecurringExpense, updateRecurringExpense, deleteRecurringExpense, triggerRecurringItem,
     income, expense, balance,

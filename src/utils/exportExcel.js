@@ -28,13 +28,24 @@ export function exportExpenseToExcel({
   const txRows = sortedTx.map(t => {
     const amt = Number(t.amount) || 0;
     if (t.type === 'expense') totalExpense += amt;
-    else totalIncome += amt;
+    else if (t.type === 'income') totalIncome += amt;
 
-    const payMethod = t.paymentMethod === 'credit' ? '信用卡' : '現金';
+    let payMethod = '現金';
+    if (t.type === 'transfer') {
+      payMethod = `${t.fromAccountName || '帳戶'} → ${t.toAccountName || '帳戶'}`;
+    } else if (t.paymentMethod === 'credit') {
+      payMethod = t.cardName ? `信用卡 (${t.cardName})` : '信用卡';
+    } else if (t.paymentMethod === 'bank') {
+      payMethod = t.accountName ? `銀行 (${t.accountName})` : '銀行帳戶';
+    } else if (t.paymentMethod === 'ewallet') {
+      payMethod = t.accountName ? `電子支付 (${t.accountName})` : '電子支付';
+    }
+
+    const typeLabel = t.type === 'expense' ? '支出' : t.type === 'income' ? '收入' : '轉帳';
 
     return [
       t.date,
-      t.type === 'expense' ? '支出' : '收入',
+      typeLabel,
       t.category || '未分類',
       payMethod,
       t.description || '',
@@ -73,7 +84,7 @@ export function exportExpenseToExcel({
     if (!monthMap[m]) monthMap[m] = { month: m, income: 0, expense: 0, count: 0 };
     const amt = Number(t.amount) || 0;
     if (t.type === 'expense') monthMap[m].expense += amt;
-    else monthMap[m].income += amt;
+    else if (t.type === 'income') monthMap[m].income += amt;
     monthMap[m].count++;
   });
 
@@ -153,16 +164,20 @@ export function exportExpenseToExcel({
       t.symbol,
       t.assetType === 'etf' ? 'ETF' : t.assetType === 'fund' ? '基金' : '股票',
       t.action === 'buy' ? '買進' : '賣出',
+      t.inputMode === 'amount' ? '金額模式' : '股數模式',
+      t.currency || 'TWD',
+      t.exchangeRate || '',
       Number(t.price) || 0,
       Number(t.shares) || 0,
       Number(t.fee) || 0,
       Number(t.tax) || 0,
       Number(t.totalAmount) || 0,
+      t.twdTotalAmount ?? (t.currency === 'USD' ? '' : (Number(t.totalAmount) || 0)),
       t.notes || '',
     ]);
 
     const invData = [
-      ['交易日期', '標的代號/名稱', '資產類型', '買賣操作', '成交單價', '成交股數', '手續費', '證交稅', '總結算金額 (NT$)', '備註'],
+      ['交易日期', '標的代號/名稱', '資產類型', '買賣操作', '記錄模式', '幣別', '匯率', '成交單價', '成交股數', '手續費', '證交稅', '總結算金額(原幣)', '換算台幣(NT$)', '備註'],
       ...invRows,
     ];
 
@@ -172,10 +187,14 @@ export function exportExpenseToExcel({
       { wch: 18 },
       { wch: 10 },
       { wch: 10 },
+      { wch: 10 },
+      { wch: 8 },
+      { wch: 10 },
       { wch: 12 },
       { wch: 12 },
       { wch: 10 },
       { wch: 10 },
+      { wch: 16 },
       { wch: 16 },
       { wch: 25 },
     ];

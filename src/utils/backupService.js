@@ -11,6 +11,7 @@ export function generateBackupPayload({
   categoryIcons = {},
   budgets = {},
   creditCards = [],
+  accounts = [],
   recurringExpenses = [],
   investmentAccounts = [],
   dcaPlans = [],
@@ -44,6 +45,7 @@ export function generateBackupPayload({
       investmentsCount: cleanInvestments.length,
       categoriesCount: categories.length,
       creditCardsCount: creditCards.length,
+      accountsCount: accounts.length,
       recurringCount: recurringExpenses.length,
       investmentAccountsCount: investmentAccounts.length,
       dcaPlansCount: dcaPlans.length,
@@ -56,6 +58,7 @@ export function generateBackupPayload({
         categoryIcons,
         budgets,
         creditCards,
+        accounts,
         recurringExpenses,
         investmentAccounts,
         dcaPlans,
@@ -130,6 +133,7 @@ export async function parseAndValidateBackup(file) {
             investmentsCount: (parsed.data?.investments || parsed.investments || []).length,
             categoriesCount: (parsed.data?.userBudget?.categories || parsed.categories || []).length,
             creditCardsCount: (parsed.data?.userBudget?.creditCards || parsed.creditCards || []).length,
+            accountsCount: (parsed.data?.userBudget?.accounts || parsed.accounts || []).length,
             recurringCount: (parsed.data?.userBudget?.recurringExpenses || parsed.recurringExpenses || []).length,
             investmentAccountsCount: (parsed.data?.userBudget?.investmentAccounts || parsed.investmentAccounts || []).length,
             dcaPlansCount: (parsed.data?.userBudget?.dcaPlans || parsed.dcaPlans || []).length,
@@ -142,6 +146,7 @@ export async function parseAndValidateBackup(file) {
               categoryIcons: parsed.categoryIcons || {},
               budgets: parsed.budgets || {},
               creditCards: parsed.creditCards || [],
+              accounts: parsed.accounts || [],
               recurringExpenses: parsed.recurringExpenses || [],
               investmentAccounts: parsed.investmentAccounts || [],
               dcaPlans: parsed.dcaPlans || [],
@@ -263,12 +268,12 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
     const existingInvSigs = new Set(
       currentInvSnaps.docs.map(d => {
         const inv = d.data();
-        return `${inv.date}_${inv.action}_${inv.symbol}_${Number(inv.shares)}_${Number(inv.price)}`;
+        return `${inv.date}_${inv.action}_${inv.symbol}_${Number(inv.shares)}_${Number(inv.price)}_${Number(inv.totalAmount || 0)}_${inv.currency || 'TWD'}`;
       })
     );
 
     investmentsToWrite = investments.filter(inv => {
-      const sig = `${inv.date}_${inv.action}_${inv.symbol}_${Number(inv.shares)}_${Number(inv.price)}`;
+      const sig = `${inv.date}_${inv.action}_${inv.symbol}_${Number(inv.shares)}_${Number(inv.price)}_${Number(inv.totalAmount || 0)}_${inv.currency || 'TWD'}`;
       return !existingInvSigs.has(sig);
     });
   }
@@ -297,6 +302,7 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
       categoryIcons: userBudget.categoryIcons || {},
       budgets: userBudget.budgets || {},
       creditCards: userBudget.creditCards || [],
+      accounts: userBudget.accounts || [],
       recurringExpenses: userBudget.recurringExpenses || [],
       investmentAccounts: userBudget.investmentAccounts || [],
       dcaPlans: userBudget.dcaPlans || [],
@@ -314,6 +320,11 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
     const existingCardNames = new Set((currentData.creditCards || []).map(c => c.name));
     const newCards = (userBudget.creditCards || []).filter(c => !existingCardNames.has(c.name));
     const mergedCards = [...(currentData.creditCards || []), ...newCards];
+
+    // Merge custom bank & e-wallet accounts by name + type
+    const existingBankKeys = new Set((currentData.accounts || []).map(a => `${a.type}_${a.name}`));
+    const newBankAccounts = (userBudget.accounts || []).filter(a => !existingBankKeys.has(`${a.type}_${a.name}`));
+    const mergedBankAccounts = [...(currentData.accounts || []), ...newBankAccounts];
 
     // Merge recurring expenses by name
     const existingRecNames = new Set((currentData.recurringExpenses || []).map(r => r.name));
@@ -335,6 +346,7 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
       categoryIcons: mergedCategoryIcons,
       budgets: mergedBudgets,
       creditCards: mergedCards,
+      accounts: mergedBankAccounts,
       recurringExpenses: mergedRecs,
       investmentAccounts: mergedAccounts,
       dcaPlans: mergedDcas,

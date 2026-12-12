@@ -246,9 +246,11 @@ function App() {
             <Check size={17} strokeWidth={3} />
           </div>
           <div className="success-toast-text">
-            <span className="success-toast-title">記帳成功！</span>
+            <span className="success-toast-title">
+              {successAnim.type === 'transfer' ? '轉帳已記錄！' : '記帳成功！'}
+            </span>
             <span className="success-toast-sub">
-              {successAnim.category} · {successAnim.type === 'expense' ? '-' : '+'}NT$ {formatMoney(successAnim.amount)}
+              {successAnim.category} · {successAnim.type === 'expense' ? '-' : successAnim.type === 'income' ? '+' : ''}NT$ {formatMoney(successAnim.amount)}
             </span>
           </div>
         </div>

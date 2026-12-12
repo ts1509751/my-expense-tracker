@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useInvestment } from '../../context/InvestmentContext';
 import { X, Plus, Edit2, Trash2, Check, Briefcase } from 'lucide-react';
 
@@ -13,8 +14,15 @@ const ACCOUNT_COLORS = [
   '#475569', // Slate
 ];
 
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
+const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
+const formatDecimal = (n) => {
+  const val = round2(n);
+  const isInt = Math.abs(val - Math.round(val)) < 1e-9;
+  return new Intl.NumberFormat('zh-TW', {
+    minimumFractionDigits: isInt ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+};
 
 export default function InvestmentAccountModal({ isOpen, onClose }) {
   const {
@@ -88,8 +96,8 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
     }
   };
 
-  return (
-    <div className="modal-overlay" onClick={onClose}>
+  const modalContent = (
+    <div className="modal-overlay" style={{ zIndex: 620 }} onClick={onClose}>
       <div className="modal-sheet category-manage-modal" onClick={e => e.stopPropagation()}>
         <div className="panel-handle" />
 
@@ -99,12 +107,12 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
             <Briefcase size={22} style={{ color: 'var(--accent-blue)' }} />
             <div className="modal-title" style={{ margin: 0 }}>投資分帳戶管理</div>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="關閉">
+          <button className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
             <X size={18} />
           </button>
         </div>
         <p className="modal-sub-hint">
-          依不同券商或投資目標（如富邦證券、國泰定期存股、美股專戶）建立分帳戶，分開追蹤各自的持股庫存與績效。
+          自由自訂投資帳戶名稱（如富邦證券、國泰定期存股、複委託美股專戶），分開追蹤各自的持股庫存與績效。
         </p>
 
         {/* Add / Edit Form */}
@@ -228,7 +236,14 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
                 <div className="cc-limit-row">
                   <div className="cc-limit-metric">
                     <span className="metric-label">持有股票成本</span>
-                    <span className="metric-num">NT$ {formatRaw(stats.totalCost)}</span>
+                    <span className="metric-num">
+                      NT$ {formatDecimal(stats.totalCost)}
+                      {stats.usdCostUnconverted > 0 && (
+                        <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--accent-blue)' }}>
+                          + US$ {formatDecimal(stats.usdCostUnconverted)}
+                        </span>
+                      )}
+                    </span>
                   </div>
                   <div className="cc-limit-metric">
                     <span className="metric-label">庫存標的</span>
@@ -258,4 +273,6 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

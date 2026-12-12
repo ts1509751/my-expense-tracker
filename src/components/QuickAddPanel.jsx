@@ -4,9 +4,10 @@ import { getCategoryIcon, POPULAR_ICONS } from '../utils/categories';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { parseNaturalLanguageInput } from '../utils/nlpParser';
 import { safeEvaluateExpression } from '../utils/calc';
-import { Plus, X, Calendar, CreditCard, Banknote, Smile, Sparkles, Check, Send, Calculator, AlertTriangle } from 'lucide-react';
+import { Plus, X, Calendar, CreditCard, Banknote, Smile, Sparkles, Check, Send, Calculator, AlertTriangle, Landmark, Smartphone, ArrowLeftRight } from 'lucide-react';
 import CategoryModal from './CategoryModal';
 import CreditCardModal from './CreditCardModal';
+import AccountModal from './AccountModal';
 
 const formatRaw = (n) =>
   new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
@@ -20,16 +21,57 @@ export default function QuickAddPanel({ onClose }) {
     transactions,
     creditCards,
     cardUsageMap,
+    accounts,
   } = useExpense();
 
+  const bankAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'bank'), [accounts]);
+  const ewalletAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'ewallet'), [accounts]);
+
+  // Unified selectable accounts for transfer mode
+  const transferAccountOptions = useMemo(() => {
+    const list = [
+      { key: 'cash:cash', type: 'cash', id: 'cash', name: '現金', icon: '💵' },
+    ];
+    if (bankAccounts.length > 0) {
+      bankAccounts.forEach(b => list.push({ key: `bank:${b.id}`, type: 'bank', id: b.id, name: b.name, icon: '🏦' }));
+    } else {
+      list.push({ key: 'bank:default_bank', type: 'bank', id: 'default_bank', name: '銀行帳戶', icon: '🏦' });
+    }
+    if (ewalletAccounts.length > 0) {
+      ewalletAccounts.forEach(e => list.push({ key: `ewallet:${e.id}`, type: 'ewallet', id: e.id, name: e.name, icon: '📱' }));
+    } else {
+      list.push({ key: 'ewallet:default_ewallet', type: 'ewallet', id: 'default_ewallet', name: '電子支付', icon: '📱' });
+    }
+    if (creditCards.length > 0) {
+      creditCards.forEach(c => list.push({ key: `credit:${c.id}`, type: 'credit', id: c.id, name: c.name, icon: '💳' }));
+    } else {
+      list.push({ key: 'credit:default_credit', type: 'credit', id: 'default_credit', name: '信用卡', icon: '💳' });
+    }
+    return list;
+  }, [bankAccounts, ewalletAccounts, creditCards]);
+
   const today = new Date().toISOString().split('T')[0];
-  const [type, setType] = useState('expense');
+  const [type, setType] = useState('expense'); // 'expense' | 'income' | 'transfer'
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(today);
-  const [paymentMethod, setPaymentMethod] = useState('cash'); // 'cash' | 'credit'
+  const [paymentMethod, setPaymentMethod] = useState('cash'); // 'cash' | 'bank' | 'ewallet' | 'credit'
   const [selectedCardId, setSelectedCardId] = useState(creditCards[0]?.id || '');
+  const [selectedBankId, setSelectedBankId] = useState(() => (accounts || []).find(a => a.type === 'bank')?.id || '');
+  const [selectedEwalletId, setSelectedEwalletId] = useState(() => (accounts || []).find(a => a.type === 'ewallet')?.id || '');
   const [selectedCategory, setSelectedCategory] = useState(categories[0] || '');
+
+  // Transfer states
+  const [fromAccountKey, setFromAccountKey] = useState(() => {
+    const firstBank = (accounts || []).find(a => a.type === 'bank');
+    return firstBank ? `bank:${firstBank.id}` : 'bank:default_bank';
+  });
+  const [toAccountKey, setToAccountKey] = useState(() => {
+    const banks = (accounts || []).filter(a => a.type === 'bank');
+    if (banks.length >= 2) return `bank:${banks[1].id}`;
+    if (creditCards.length > 0) return `credit:${creditCards[0].id}`;
+    return 'cash:cash';
+  });
 
   // Calculator states
   const [showCalculator, setShowCalculator] = useState(false);
@@ -48,13 +90,39 @@ export default function QuickAddPanel({ onClose }) {
   // Submodals
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showCreditCardModal, setShowCreditCardModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountModalDefaultType, setAccountModalDefaultType] = useState('bank');
 
-  // Sync default card if none selected and cards exist
+  // Sync default card / bank / ewallet if none selected and items exist
   useEffect(() => {
     if (!selectedCardId && creditCards.length > 0) {
       setSelectedCardId(creditCards[0].id);
     }
   }, [creditCards, selectedCardId]);
+
+  useEffect(() => {
+    if ((!selectedBankId || !bankAccounts.some(b => b.id === selectedBankId)) && bankAccounts.length > 0) {
+      setSelectedBankId(bankAccounts[0].id);
+    }
+  }, [bankAccounts, selectedBankId]);
+
+  useEffect(() => {
+    if ((!selectedEwalletId || !ewalletAccounts.some(e => e.id === selectedEwalletId)) && ewalletAccounts.length > 0) {
+      setSelectedEwalletId(ewalletAccounts[0].id);
+    }
+  }, [ewalletAccounts, selectedEwalletId]);
+
+  useEffect(() => {
+    if (transferAccountOptions.length > 0) {
+      if (!transferAccountOptions.some(o => o.key === fromAccountKey)) {
+        setFromAccountKey(transferAccountOptions[0].key);
+      }
+      if (!transferAccountOptions.some(o => o.key === toAccountKey)) {
+        const fallbackTo = transferAccountOptions.find(o => o.key !== fromAccountKey) || transferAccountOptions[0];
+        setToAccountKey(fallbackTo.key);
+      }
+    }
+  }, [transferAccountOptions, fromAccountKey, toAccountKey]);
 
   // Custom Category Creation State
   const [isAddingCat, setIsAddingCat] = useState(false);
@@ -176,11 +244,11 @@ export default function QuickAddPanel({ onClose }) {
   // Global keyboard listener on desktop to capture calculator keys seamlessly
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
-      if (showCategoryModal || showCreditCardModal || duplicateWarning) return;
+      if (showCategoryModal || showCreditCardModal || showAccountModal || duplicateWarning) return;
 
       const activeEl = document.activeElement;
       const tag = activeEl?.tagName?.toLowerCase();
-      const isInput = tag === 'input' || tag === 'textarea';
+      const isInput = tag === 'input' || tag === 'textarea' || tag === 'select';
       const isOtherInput = isInput && activeEl !== amountInputRef.current;
 
       // Don't intercept if user is typing in another text field (NLP or Description or New Category)
@@ -246,23 +314,28 @@ export default function QuickAddPanel({ onClose }) {
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [amount, showCalculator, showCategoryModal, showCreditCardModal, duplicateWarning, onClose, type, selectedCategory, description, date, paymentMethod, selectedCardId]);
+  }, [amount, showCalculator, showCategoryModal, showCreditCardModal, showAccountModal, duplicateWarning, onClose, type, selectedCategory, description, date, paymentMethod, selectedCardId, selectedBankId, selectedEwalletId, fromAccountKey, toAccountKey]);
 
   const checkDuplicate = (candidate) => {
     const now = Date.now();
     const THIRTY_SECONDS = 30 * 1000;
 
+    const isSame = (a, b) => {
+      const sameType = a.type === b.type;
+      const sameAmount = Number(a.amount) === Number(b.amount);
+      const sameCategory = a.category === b.category;
+      const sameDesc = (a.description || '').trim() === (b.description || '').trim();
+      if (a.type === 'transfer') {
+        return sameType && sameAmount && sameDesc && a.fromAccountId === b.fromAccountId && a.toAccountId === b.toAccountId;
+      }
+      return sameType && sameAmount && sameCategory && sameDesc;
+    };
+
     // 1. Check in-memory ref
     if (lastRecordedRef.current) {
       const { time, tx } = lastRecordedRef.current;
-      if (now - time < THIRTY_SECONDS) {
-        const sameType = tx.type === candidate.type;
-        const sameAmount = Number(tx.amount) === Number(candidate.amount);
-        const sameCategory = tx.category === candidate.category;
-        const sameDesc = (tx.description || '').trim() === (candidate.description || '').trim();
-        if (sameType && sameAmount && sameCategory && sameDesc) {
-          return tx;
-        }
+      if (now - time < THIRTY_SECONDS && isSame(tx, candidate)) {
+        return tx;
       }
     }
 
@@ -271,11 +344,7 @@ export default function QuickAddPanel({ onClose }) {
       if (!t.createdAt) return false;
       const isWithin30s = (now - t.createdAt) < THIRTY_SECONDS;
       if (!isWithin30s) return false;
-      const sameType = t.type === candidate.type;
-      const sameAmount = Number(t.amount) === Number(candidate.amount);
-      const sameCategory = t.category === candidate.category;
-      const sameDesc = (t.description || '').trim() === (candidate.description || '').trim();
-      return sameType && sameAmount && sameCategory && sameDesc;
+      return isSame(t, candidate);
     });
 
     return match || null;
@@ -303,28 +372,84 @@ export default function QuickAddPanel({ onClose }) {
     }
   };
 
+  const fromAccountObj = useMemo(
+    () => transferAccountOptions.find(o => o.key === fromAccountKey) || transferAccountOptions[0],
+    [transferAccountOptions, fromAccountKey]
+  );
+  const toAccountObj = useMemo(
+    () => transferAccountOptions.find(o => o.key === toAccountKey) || transferAccountOptions[1] || transferAccountOptions[0],
+    [transferAccountOptions, toAccountKey]
+  );
+  const isSameTransferAccount = type === 'transfer' && fromAccountObj && toAccountObj && fromAccountObj.key === toAccountObj.key;
+  const isCreditCardPayment = type === 'transfer' && toAccountObj?.type === 'credit';
+
+  const handleSwapTransferAccounts = () => {
+    const prevFrom = fromAccountKey;
+    setFromAccountKey(toAccountKey);
+    setToAccountKey(prevFrom);
+  };
+
   const handleSubmit = async (force = false) => {
     const finalAmount = safeEvaluateExpression(amount);
-    if (!finalAmount || finalAmount <= 0 || !selectedCategory) return;
-    
-    let cardName = null;
-    let cardIdToSave = null;
-    if (paymentMethod === 'credit') {
-      cardIdToSave = selectedCardId || (creditCards[0]?.id || null);
-      const matched = creditCards.find(c => c.id === cardIdToSave);
-      if (matched) cardName = matched.name;
-    }
+    if (!finalAmount || finalAmount <= 0) return;
 
-    const payload = {
-      type,
-      amount: Number(finalAmount),
-      category: selectedCategory,
-      description: description.trim(),
-      date: date || today,
-      paymentMethod,
-      cardId: cardIdToSave,
-      cardName,
-    };
+    let payload;
+
+    if (type === 'transfer') {
+      if (!fromAccountObj || !toAccountObj || fromAccountObj.key === toAccountObj.key) return;
+      payload = {
+        type: 'transfer',
+        amount: Number(finalAmount),
+        category: toAccountObj.type === 'credit' ? '繳卡費' : '轉帳',
+        description: description.trim(),
+        date: date || today,
+        paymentMethod: fromAccountObj.type,
+        cardId: null,
+        cardName: null,
+        accountId: fromAccountObj.type === 'bank' || fromAccountObj.type === 'ewallet' ? fromAccountObj.id : null,
+        accountName: fromAccountObj.name,
+        fromAccountType: fromAccountObj.type,
+        fromAccountId: fromAccountObj.id,
+        fromAccountName: fromAccountObj.name,
+        toAccountType: toAccountObj.type,
+        toAccountId: toAccountObj.id,
+        toAccountName: toAccountObj.name,
+      };
+    } else {
+      if (!selectedCategory) return;
+
+      let cardName = null;
+      let cardIdToSave = null;
+      let accountIdToSave = null;
+      let accountNameToSave = null;
+
+      if (paymentMethod === 'credit') {
+        cardIdToSave = selectedCardId || (creditCards[0]?.id || null);
+        const matched = creditCards.find(c => c.id === cardIdToSave);
+        if (matched) cardName = matched.name;
+      } else if (paymentMethod === 'bank') {
+        const matched = bankAccounts.find(b => b.id === selectedBankId) || bankAccounts[0] || null;
+        accountIdToSave = matched ? matched.id : 'default_bank';
+        accountNameToSave = matched ? matched.name : '銀行帳戶';
+      } else if (paymentMethod === 'ewallet') {
+        const matched = ewalletAccounts.find(e => e.id === selectedEwalletId) || ewalletAccounts[0] || null;
+        accountIdToSave = matched ? matched.id : 'default_ewallet';
+        accountNameToSave = matched ? matched.name : '電子支付';
+      }
+
+      payload = {
+        type,
+        amount: Number(finalAmount),
+        category: selectedCategory,
+        description: description.trim(),
+        date: date || today,
+        paymentMethod,
+        cardId: cardIdToSave,
+        cardName,
+        accountId: accountIdToSave,
+        accountName: accountNameToSave,
+      };
+    }
 
     if (!force) {
       const dup = checkDuplicate(payload);
@@ -512,8 +637,8 @@ export default function QuickAddPanel({ onClose }) {
           )}
         </div>
 
-        {/* 1. 支出 / 收入 */}
-        <div className="panel-type-row">
+        {/* 1. 支出 / 收入 / 轉帳 */}
+        <div className="panel-type-row three-cols">
           <button
             type="button"
             className={`type-btn ${type === 'expense' ? 'active-expense' : ''}`}
@@ -527,6 +652,13 @@ export default function QuickAddPanel({ onClose }) {
             onClick={() => setType('income')}
           >
             💵 收入
+          </button>
+          <button
+            type="button"
+            className={`type-btn ${type === 'transfer' ? 'active-transfer' : ''}`}
+            onClick={() => setType('transfer')}
+          >
+            🔄 轉帳
           </button>
         </div>
 
@@ -611,82 +743,290 @@ export default function QuickAddPanel({ onClose }) {
           </div>
         )}
 
-        {/* 3. 現金 \ 信用卡 */}
-        <div className="payment-method-row">
-          <button
-            type="button"
-            className={`payment-method-btn ${paymentMethod === 'cash' ? 'active-cash' : ''}`}
-            onClick={() => setPaymentMethod('cash')}
-          >
-            <Banknote size={15} />
-            <span>現金 (Cash)</span>
-          </button>
-          <button
-            type="button"
-            className={`payment-method-btn ${paymentMethod === 'credit' ? 'active-credit' : ''}`}
-            onClick={() => setPaymentMethod('credit')}
-          >
-            <CreditCard size={15} />
-            <span>信用卡 (Card)</span>
-          </button>
-        </div>
-
-        {/* If Credit Card selected: Show Card Selector with real-time remaining limit */}
-        {paymentMethod === 'credit' && (
-          <div className="quick-add-credit-section">
-            <div className="quick-add-credit-header">
-              <span className="section-subtitle">選擇卡片 (查看剩餘額度)：</span>
+        {/* 3. 帳戶 / 付款方式（或轉帳模式之轉出／轉入帳戶） */}
+        {type === 'transfer' ? (
+          <div className="transfer-account-section">
+            <div className="quick-add-credit-header" style={{ marginBottom: '0.55rem' }}>
+              <span className="section-subtitle">自己帳戶互轉／繳卡費（不計入收支）：</span>
               <button
                 type="button"
                 className="text-link-btn"
-                onClick={() => setShowCreditCardModal(true)}
+                onClick={() => {
+                  setAccountModalDefaultType('bank');
+                  setShowAccountModal(true);
+                }}
               >
-                ⚙️ 管理 / 新增卡片
+                ⚙️ 管理 / 新增帳戶
               </button>
             </div>
 
-            {creditCards.length === 0 ? (
-              <div className="card-empty-prompt" onClick={() => setShowCreditCardModal(true)}>
-                <span>💳 尚未設定信用卡，點此建立卡片以即時追蹤額度</span>
+            <div className="transfer-pair-row">
+              <div className="transfer-select-col">
+                <label className="transfer-select-label">轉出帳戶 (從)</label>
+                <select
+                  className="modal-input transfer-select"
+                  value={fromAccountKey}
+                  onChange={e => setFromAccountKey(e.target.value)}
+                >
+                  {transferAccountOptions.map(opt => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.icon} {opt.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ) : (
-              <div className="quick-card-scroll">
-                {creditCards.map(c => {
-                  const usage = cardUsageMap[c.id] || {
-                    used: 0,
-                    limit: c.limit || 0,
-                    remaining: c.limit || 0,
-                    percent: 0,
-                    isOver: false,
-                  };
-                  const isSelected = selectedCardId === c.id;
 
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className={`quick-card-chip ${isSelected ? 'selected' : ''}`}
-                      style={{ '--chip-accent': c.color || '#2563eb' }}
-                      onClick={() => setSelectedCardId(c.id)}
-                    >
-                      <div className="chip-name-row">
-                        <span className="chip-dot" />
-                        <span className="chip-name">{c.name}</span>
-                      </div>
-                      <div className="chip-limit-info">
-                        <span>剩餘 NT${formatRaw(usage.remaining)}</span>
-                        <span className="chip-used-label">(已用 {usage.percent}%)</span>
-                      </div>
-                    </button>
-                  );
-                })}
+              <button
+                type="button"
+                className="transfer-swap-btn"
+                onClick={handleSwapTransferAccounts}
+                title="交換轉出與轉入帳戶"
+                aria-label="交換轉出與轉入帳戶"
+              >
+                <ArrowLeftRight size={16} />
+              </button>
+
+              <div className="transfer-select-col">
+                <label className="transfer-select-label">轉入帳戶 (到)</label>
+                <select
+                  className="modal-input transfer-select"
+                  value={toAccountKey}
+                  onChange={e => setToAccountKey(e.target.value)}
+                >
+                  {transferAccountOptions.map(opt => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.icon} {opt.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {isSameTransferAccount && (
+              <div className="transfer-hint-banner warning">
+                ⚠️ 轉出與轉入帳戶不可相同，請選擇不同的帳戶（可點右上角新增更多銀行帳戶）。
+              </div>
+            )}
+
+            {!isSameTransferAccount && isCreditCardPayment && (
+              <div className="transfer-hint-banner card-bill">
+                💳 繳信用卡帳單：此筆將記為「繳卡費」轉帳，不會與刷卡當下的支出重複計算。
+              </div>
+            )}
+
+            {!isSameTransferAccount && !isCreditCardPayment && (
+              <div className="transfer-hint-banner info">
+                🔄 帳戶間搬錢：不會算作收入或支出，本月結餘維持不變。
               </div>
             )}
           </div>
+        ) : (
+          <>
+            <div className="payment-method-row four-cols">
+              <button
+                type="button"
+                className={`payment-method-btn ${paymentMethod === 'cash' ? 'active-cash' : ''}`}
+                onClick={() => setPaymentMethod('cash')}
+              >
+                <Banknote size={15} />
+                <span>現金</span>
+              </button>
+              <button
+                type="button"
+                className={`payment-method-btn ${paymentMethod === 'bank' ? 'active-bank' : ''}`}
+                onClick={() => setPaymentMethod('bank')}
+              >
+                <Landmark size={15} />
+                <span>銀行</span>
+              </button>
+              <button
+                type="button"
+                className={`payment-method-btn ${paymentMethod === 'ewallet' ? 'active-ewallet' : ''}`}
+                onClick={() => setPaymentMethod('ewallet')}
+              >
+                <Smartphone size={15} />
+                <span>電子支付</span>
+              </button>
+              <button
+                type="button"
+                className={`payment-method-btn ${paymentMethod === 'credit' ? 'active-credit' : ''}`}
+                onClick={() => setPaymentMethod('credit')}
+              >
+                <CreditCard size={15} />
+                <span>信用卡</span>
+              </button>
+            </div>
+
+            {/* Bank Account Selector */}
+            {paymentMethod === 'bank' && (
+              <div className="quick-add-credit-section">
+                <div className="quick-add-credit-header">
+                  <span className="section-subtitle">選擇銀行帳戶：</span>
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={() => {
+                      setAccountModalDefaultType('bank');
+                      setShowAccountModal(true);
+                    }}
+                  >
+                    ⚙️ 管理 / 新增銀行
+                  </button>
+                </div>
+
+                {bankAccounts.length === 0 ? (
+                  <div
+                    className="card-empty-prompt"
+                    onClick={() => {
+                      setAccountModalDefaultType('bank');
+                      setShowAccountModal(true);
+                    }}
+                  >
+                    <span>🏦 尚未自訂銀行帳戶（可直接記為「銀行帳戶」，或點此新增自訂名稱如玉山、國泰）</span>
+                  </div>
+                ) : (
+                  <div className="quick-card-scroll">
+                    {bankAccounts.map(acc => {
+                      const isSelected = selectedBankId === acc.id;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          className={`quick-card-chip ${isSelected ? 'selected' : ''}`}
+                          style={{ '--chip-accent': acc.color || '#0284c7' }}
+                          onClick={() => setSelectedBankId(acc.id)}
+                        >
+                          <div className="chip-name-row">
+                            <span className="chip-dot" />
+                            <span className="chip-name">{acc.name}</span>
+                          </div>
+                          {acc.institution && (
+                            <div className="chip-limit-info">
+                              <span>{acc.institution}</span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* E-Wallet Account Selector */}
+            {paymentMethod === 'ewallet' && (
+              <div className="quick-add-credit-section">
+                <div className="quick-add-credit-header">
+                  <span className="section-subtitle">選擇電子支付：</span>
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={() => {
+                      setAccountModalDefaultType('ewallet');
+                      setShowAccountModal(true);
+                    }}
+                  >
+                    ⚙️ 管理 / 新增電支
+                  </button>
+                </div>
+
+                {ewalletAccounts.length === 0 ? (
+                  <div
+                    className="card-empty-prompt"
+                    onClick={() => {
+                      setAccountModalDefaultType('ewallet');
+                      setShowAccountModal(true);
+                    }}
+                  >
+                    <span>📱 尚未自訂電子支付（可直接記為「電子支付」，或點此新增 LINE Pay、街口等名稱）</span>
+                  </div>
+                ) : (
+                  <div className="quick-card-scroll">
+                    {ewalletAccounts.map(acc => {
+                      const isSelected = selectedEwalletId === acc.id;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          className={`quick-card-chip ${isSelected ? 'selected' : ''}`}
+                          style={{ '--chip-accent': acc.color || '#059669' }}
+                          onClick={() => setSelectedEwalletId(acc.id)}
+                        >
+                          <div className="chip-name-row">
+                            <span className="chip-dot" />
+                            <span className="chip-name">{acc.name}</span>
+                          </div>
+                          {acc.institution && (
+                            <div className="chip-limit-info">
+                              <span>{acc.institution}</span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* If Credit Card selected: Show Card Selector with real-time remaining limit */}
+            {paymentMethod === 'credit' && (
+              <div className="quick-add-credit-section">
+                <div className="quick-add-credit-header">
+                  <span className="section-subtitle">選擇卡片 (查看剩餘額度)：</span>
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={() => setShowCreditCardModal(true)}
+                  >
+                    ⚙️ 管理 / 新增卡片
+                  </button>
+                </div>
+
+                {creditCards.length === 0 ? (
+                  <div className="card-empty-prompt" onClick={() => setShowCreditCardModal(true)}>
+                    <span>💳 尚未設定信用卡，點此建立卡片以即時追蹤額度</span>
+                  </div>
+                ) : (
+                  <div className="quick-card-scroll">
+                    {creditCards.map(c => {
+                      const usage = cardUsageMap[c.id] || {
+                        used: 0,
+                        limit: c.limit || 0,
+                        remaining: c.limit || 0,
+                        percent: 0,
+                        isOver: false,
+                      };
+                      const isSelected = selectedCardId === c.id;
+
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`quick-card-chip ${isSelected ? 'selected' : ''}`}
+                          style={{ '--chip-accent': c.color || '#2563eb' }}
+                          onClick={() => setSelectedCardId(c.id)}
+                        >
+                          <div className="chip-name-row">
+                            <span className="chip-dot" />
+                            <span className="chip-name">{c.name}</span>
+                          </div>
+                          <div className="chip-limit-info">
+                            <span>剩餘 NT${formatRaw(usage.remaining)}</span>
+                            <span className="chip-used-label">(已用 {usage.percent}%)</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
 
-        {/* 4. 分類（兩排顯示，方便選擇） */}
-        {isAddingCat ? (
+        {/* 4. 分類（兩排顯示，方便選擇；轉帳模式不需選分類） */}
+        {type !== 'transfer' && (isAddingCat ? (
           <div className="new-cat-box">
             <div className="new-cat-input-row">
               <button
@@ -785,7 +1125,7 @@ export default function QuickAddPanel({ onClose }) {
               <span className="cat-name">管理</span>
             </button>
           </div>
-        )}
+        ))}
 
         {/* 5. 備註 */}
         <div className="panel-desc-row">
@@ -794,7 +1134,7 @@ export default function QuickAddPanel({ onClose }) {
             type="text"
             value={description}
             onChange={e => setDescription(e.target.value)}
-            placeholder="備註（例如：晚餐、電影票...選填）"
+            placeholder={type === 'transfer' ? '備註（例如：繳國泰卡費、轉入投資戶...選填）' : '備註（例如：晚餐、電影票...選填）'}
             onKeyDown={e => e.key === 'Enter' && handleSubmit()}
           />
         </div>
@@ -829,10 +1169,10 @@ export default function QuickAddPanel({ onClose }) {
           type="button"
           className="panel-submit-btn"
           onClick={() => handleSubmit(false)}
-          disabled={!evaluatedValue || evaluatedValue <= 0}
+          disabled={!evaluatedValue || evaluatedValue <= 0 || isSameTransferAccount}
         >
-          <Plus size={20} />
-          <span>確定記帳</span>
+          {type === 'transfer' ? <ArrowLeftRight size={19} /> : <Plus size={20} />}
+          <span>{type === 'transfer' ? (isCreditCardPayment ? '確定記錄繳卡費' : '確定記錄轉帳') : '確定記帳'}</span>
         </button>
       </div>
 
@@ -840,6 +1180,12 @@ export default function QuickAddPanel({ onClose }) {
       <CategoryModal
         isOpen={showCategoryModal}
         onClose={() => setShowCategoryModal(false)}
+      />
+
+      <AccountModal
+        isOpen={showAccountModal}
+        onClose={() => setShowAccountModal(false)}
+        defaultType={accountModalDefaultType}
       />
 
       <CreditCardModal
@@ -862,7 +1208,11 @@ export default function QuickAddPanel({ onClose }) {
               <div className="dup-field-row">
                 <span className="dup-field-label">類型</span>
                 <span className={`dup-field-val ${duplicateWarning.candidate.type}`}>
-                  {duplicateWarning.candidate.type === 'expense' ? '💸 支出' : '💵 收入'}
+                  {duplicateWarning.candidate.type === 'expense'
+                    ? '💸 支出'
+                    : duplicateWarning.candidate.type === 'income'
+                    ? '💵 收入'
+                    : '🔄 轉帳'}
                 </span>
               </div>
               <div className="dup-field-row">
@@ -871,10 +1221,19 @@ export default function QuickAddPanel({ onClose }) {
                   NT$ {formatRaw(duplicateWarning.candidate.amount)}
                 </span>
               </div>
-              <div className="dup-field-row">
-                <span className="dup-field-label">分類</span>
-                <span className="dup-field-val">{duplicateWarning.candidate.category}</span>
-              </div>
+              {duplicateWarning.candidate.type === 'transfer' ? (
+                <div className="dup-field-row">
+                  <span className="dup-field-label">流向</span>
+                  <span className="dup-field-val">
+                    {duplicateWarning.candidate.fromAccountName} → {duplicateWarning.candidate.toAccountName}
+                  </span>
+                </div>
+              ) : (
+                <div className="dup-field-row">
+                  <span className="dup-field-label">分類</span>
+                  <span className="dup-field-val">{duplicateWarning.candidate.category}</span>
+                </div>
+              )}
               {duplicateWarning.candidate.description && (
                 <div className="dup-field-row">
                   <span className="dup-field-label">備註</span>
