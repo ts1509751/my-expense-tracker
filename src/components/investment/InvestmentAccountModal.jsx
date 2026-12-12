@@ -90,21 +90,24 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
   const modalContent = (
     <div className="modal-overlay" style={{ zIndex: 620 }} onClick={onClose}>
       <div className="modal-sheet category-manage-modal" onClick={e => e.stopPropagation()}>
-        <div className="panel-handle" />
-
-        {/* Header */}
-        <div className="modal-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-            <Briefcase size={22} style={{ color: 'var(--accent-blue)' }} />
-            <div className="modal-title" style={{ margin: 0 }}>投資分帳戶管理</div>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Header */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <Briefcase size={22} style={{ color: 'var(--accent-blue)' }} />
+              <div className="modal-title" style={{ margin: 0 }}>投資分帳戶管理</div>
+            </div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
           </div>
-          <button className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
-            <X size={18} />
-          </button>
         </div>
-        <p className="modal-sub-hint">
-          自由自訂投資帳戶名稱（如富邦證券、國泰定期存股、複委託美股專戶），分開追蹤各自的持股庫存與績效。
-        </p>
+
+        <div className="modal-scroll-body">
+          <p className="modal-sub-hint">
+            自由自訂投資帳戶名稱（如富邦證券、國泰定期存股、複委託美股專戶），分開追蹤各自的持股庫存與績效。
+          </p>
 
         {/* Add / Edit Form */}
         {(isAdding || editingId) ? (
@@ -167,13 +170,6 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
                 />
               </div>
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '1rem' }}>
-              <button type="button" className="btn-ghost" onClick={resetForm}>取消</button>
-              <button type="button" className="btn-blue" onClick={handleSave} disabled={!name.trim()}>
-                {editingId ? '儲存修改' : '建立帳戶'}
-              </button>
-            </div>
           </div>
         ) : (
           <button
@@ -230,7 +226,7 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
                     <span className="metric-num">
                       NT$ {formatDecimal(stats.totalCost)}
                       {stats.usdCostUnconverted > 0 && (
-                        <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--accent-blue)' }}>
+                        <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--accent-blue)' }}>
                           + US$ {formatDecimal(stats.usdCostUnconverted)}
                         </span>
                       )}
@@ -247,7 +243,7 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
                 </div>
 
                 {acc.notes && (
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
                     備註: {acc.notes}
                   </div>
                 )}
@@ -256,10 +252,21 @@ export default function InvestmentAccountModal({ isOpen, onClose }) {
           })}
         </div>
 
-        <div className="modal-footer" style={{ marginTop: '1.2rem' }}>
-          <button className="btn-ghost" style={{ width: '100%' }} onClick={onClose}>
-            完成
-          </button>
+        </div>
+
+        <div className="modal-sticky-footer">
+          {(isAdding || editingId) ? (
+            <div className="modal-btn-row" style={{ marginTop: 0 }}>
+              <button type="button" className="modal-btn cancel" onClick={resetForm}>取消</button>
+              <button type="button" className="modal-btn save" onClick={handleSave} disabled={!name.trim()}>
+                {editingId ? '儲存修改' : '建立帳戶'}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="modal-btn cancel" style={{ width: '100%' }} onClick={onClose}>
+              完成
+            </button>
+          )}
         </div>
       </div>
     </div>

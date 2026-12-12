@@ -214,33 +214,34 @@ export default function InvestmentModal({ transaction, onClose }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-sheet investment-modal-sheet" onClick={e => e.stopPropagation()}>
-        <div className="panel-handle" />
-
-        {/* Modal Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-              {isEditing ? '編輯投資交易' : '新增投資紀錄'}
-            </h3>
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              股票 · ETF · 基金交易明細
-            </span>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Modal Header */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div>
+              <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                {isEditing ? '編輯投資交易' : '新增投資紀錄'}
+              </h3>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                股票 · ETF · 基金交易明細
+              </span>
+            </div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
           </div>
-          <button className="icon-btn" onClick={onClose} style={{ width: 32, height: 32 }}>
-            <X size={18} />
-          </button>
         </div>
 
-        {transaction?.fixedAmount && isDCA && (
-          <div style={{ marginBottom: '1rem', background: 'var(--accent-blue-dim)', border: '1px solid var(--border-active)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '1.1rem' }}>💡</span>
-            <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
-              已帶入定期定額計劃：約定扣款 <strong>NT$ {formatDecimal(transaction.fixedAmount)}</strong>，可使用股數模式或金額模式完成記帳。
-            </div>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
+        <form className="modal-flex-form" onSubmit={handleSubmit}>
+          <div className="modal-scroll-body">
+            {transaction?.fixedAmount && isDCA && (
+              <div style={{ marginBottom: '1rem', background: 'var(--accent-blue-dim)', border: '1px solid var(--border-active)', borderRadius: 'var(--radius-md)', padding: '0.65rem 0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span style={{ fontSize: '1.1rem' }}>💡</span>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
+                  已帶入定期定額計劃：約定扣款 <strong>NT$ {formatDecimal(transaction.fixedAmount)}</strong>，可使用股數模式或金額模式完成記帳。
+                </div>
+              </div>
+            )}
           {/* Action Toggle: 買進 (綠) vs 賣出 (紅) */}
           <div className="panel-type-row" style={{ marginBottom: '1rem' }}>
             <button
@@ -298,7 +299,7 @@ export default function InvestmentModal({ transaction, onClose }) {
                 <button
                   type="button"
                   className="text-link-btn"
-                  style={{ fontSize: '0.72rem', padding: 0 }}
+                  style={{ fontSize: '0.75rem', padding: 0 }}
                   onClick={() => setShowAccountModal(true)}
                 >
                   ⚙️ 自訂/新增
@@ -598,7 +599,7 @@ export default function InvestmentModal({ transaction, onClose }) {
                   onChange={e => setShares(e.target.value)}
                 />
                 {impliedPrice > 0 && (
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
                     換算單價：約 {currencyPrefix} {formatDecimal(impliedPrice)} / 股
                   </div>
                 )}
@@ -628,7 +629,7 @@ export default function InvestmentModal({ transaction, onClose }) {
             {/* Fee discount pills (for TWD stocks) */}
             {currency === 'TWD' && (
               <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', alignSelf: 'center', marginRight: '0.2rem' }}>券商折數:</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', alignSelf: 'center', marginRight: '0.2rem' }}>券商折數:</span>
                 {[
                   { r: 1, label: '原價' },
                   { r: 0.6, label: '6折' },
@@ -640,8 +641,8 @@ export default function InvestmentModal({ transaction, onClose }) {
                     type="button"
                     className="cat-pill"
                     style={{
-                      padding: '0.25rem 0.55rem',
-                      fontSize: '0.72rem',
+                      padding: '0.28rem 0.6rem',
+                      fontSize: '0.75rem',
                       background: discountRate === d.r ? 'var(--accent-blue)' : 'var(--bg-input)',
                       color: discountRate === d.r ? '#fff' : 'var(--text-secondary)',
                     }}
@@ -655,7 +656,7 @@ export default function InvestmentModal({ transaction, onClose }) {
 
             <div style={{ display: 'grid', gridTemplateColumns: action === 'sell' ? '1fr 1fr' : '1fr', gap: '0.75rem' }}>
               <div>
-                <label className="modal-label" style={{ fontSize: '0.72rem' }}>手續費 ({currency})</label>
+                <label className="modal-label" style={{ fontSize: '0.75rem' }}>手續費 ({currency})</label>
                 <input
                   type="number"
                   step="any"
@@ -668,7 +669,7 @@ export default function InvestmentModal({ transaction, onClose }) {
               </div>
               {action === 'sell' && (
                 <div>
-                  <label className="modal-label" style={{ fontSize: '0.72rem' }}>證券交易稅 ({currency})</label>
+                  <label className="modal-label" style={{ fontSize: '0.75rem' }}>證券交易稅 ({currency})</label>
                   <input
                     type="number"
                     step="any"
@@ -729,19 +730,23 @@ export default function InvestmentModal({ transaction, onClose }) {
             />
           </div>
 
-          <div className="modal-btn-row">
-            <button type="button" className="modal-btn cancel" onClick={onClose}>
-              取消
-            </button>
-            <button
-              type="submit"
-              className="modal-btn save"
-              style={{
-                background: action === 'buy' ? 'var(--accent-blue)' : 'var(--accent-red)',
-              }}
-            >
-              {isEditing ? '儲存修改' : action === 'buy' ? '確認買進' : '確認賣出'}
-            </button>
+          </div>
+
+          <div className="modal-sticky-footer">
+            <div className="modal-btn-row" style={{ marginTop: 0 }}>
+              <button type="button" className="modal-btn cancel" onClick={onClose}>
+                取消
+              </button>
+              <button
+                type="submit"
+                className="modal-btn save"
+                style={{
+                  background: action === 'buy' ? 'var(--accent-blue)' : 'var(--accent-red)',
+                }}
+              >
+                {isEditing ? '儲存修改' : action === 'buy' ? '確認買進' : '確認賣出'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

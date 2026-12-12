@@ -301,82 +301,76 @@ export default function TransactionList({ onEdit }) {
                 const toInfo = isTransfer ? resolveAccountLabel(tx.toAccountType, tx.toAccountId, tx.toAccountName) : null;
                 const isCardBill = isTransfer && tx.toAccountType === 'credit';
 
-                const renderPaymentTag = () => {
+                const getAccountInlineText = () => {
                   if (isTransfer) {
-                    return (
-                      <span className="tx-payment-tag transfer">
-                        {fromInfo.icon} {fromInfo.name} → {toInfo.icon} {toInfo.name}
-                      </span>
-                    );
+                    return `${fromInfo.icon} ${fromInfo.name} → ${toInfo.icon} ${toInfo.name}`;
                   }
                   if (tx.paymentMethod === 'credit') {
                     const name = creditCards.find(c => c.id === tx.cardId)?.name || tx.cardName;
-                    return (
-                      <span className="tx-payment-tag credit">
-                        {name ? `💳 ${name}` : '💳 信用卡'}
-                      </span>
-                    );
+                    return name ? `💳 ${name}` : '💳 信用卡';
                   }
                   if (tx.paymentMethod === 'bank') {
                     const name = (accounts || []).find(a => a.id === tx.accountId)?.name || tx.accountName || '銀行帳戶';
-                    return (
-                      <span className="tx-payment-tag bank">
-                        🏦 {name}
-                      </span>
-                    );
+                    return `🏦 ${name}`;
                   }
                   if (tx.paymentMethod === 'ewallet') {
                     const name = (accounts || []).find(a => a.id === tx.accountId)?.name || tx.accountName || '電子支付';
-                    return (
-                      <span className="tx-payment-tag ewallet">
-                        📱 {name}
-                      </span>
-                    );
+                    return `📱 ${name}`;
                   }
-                  return (
-                    <span className="tx-payment-tag cash">
-                      💵 現金
-                    </span>
-                  );
+                  return '💵 現金';
                 };
+
+                const titleText = isTransfer
+                  ? (isCardBill ? '繳卡費' : '帳戶轉帳')
+                  : tx.category;
+                const accountInline = getAccountInlineText();
+                const noteText = (tx.description || '').trim();
+                const subtitleText = noteText ? `${accountInline} · ${noteText}` : accountInline;
 
                 return (
                   <div key={tx.id} className="tx-item">
                     <div className="tx-icon">
                       {isTransfer ? (isCardBill ? '💳' : '🔄') : getCategoryIcon(tx.category, categoryIcons)}
                     </div>
+
+                    {/* 中間：分類標題 + 帳戶與備註同行輔助灰字 */}
                     <div className="tx-info">
-                      {/* 左側：金額與付款方式標籤 */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <span className={`tx-amount-left ${tx.type}`}>
-                          {isTransfer ? '' : tx.type === 'expense' ? '-' : '+'}{formatMoney(tx.amount)}
-                        </span>
-                        {renderPaymentTag()}
+                      <div className="tx-title-row">
+                        <span className="tx-category-title" title={titleText}>{titleText}</span>
                         {(tx.isRecurring || tx.recurringId) && (
                           <span className="tx-recurring-badge" title="由定期支出自動產生">
                             🔁 定期
                           </span>
                         )}
                       </div>
-                      <div className="tx-meta">
-                        {isTransfer ? (isCardBill ? '繳卡費（不計入支出）' : '帳戶轉帳（不計入收支）') : tx.category} · {tx.date}
+                      <div className="tx-subline" title={subtitleText}>
+                        {subtitleText}
                       </div>
                     </div>
-                    {/* 右側：備註內容與操作按鈕 */}
-                    <div className="tx-right">
-                      <div className="tx-desc-badge" title={tx.description || (isTransfer ? (isCardBill ? '繳卡費' : '轉帳') : tx.category)}>
-                        {tx.description ? (
-                          <span className="tx-desc-text">{tx.description}</span>
-                        ) : (
-                          <span className="tx-desc-placeholder">{isTransfer ? (isCardBill ? '繳卡費' : '轉帳') : tx.category}</span>
-                        )}
+
+                    {/* 右側：等寬數字金額靠右對齊 + 36px 編輯／刪除操作按鈕 */}
+                    <div className="tx-right-group">
+                      <div className={`tx-amount-right tabular-nums ${tx.type}`}>
+                        {isTransfer ? '' : tx.type === 'expense' ? '-' : '+'}{formatMoney(tx.amount)}
                       </div>
                       <div className="tx-action-btns">
-                        <button className="tx-mini-btn edit" onClick={() => onEdit(tx)} aria-label="編輯">
-                          <Edit2 size={13} />
+                        <button
+                          type="button"
+                          className="tx-mini-btn edit"
+                          onClick={(e) => { e.stopPropagation(); onEdit(tx); }}
+                          aria-label="編輯"
+                          title="編輯"
+                        >
+                          <Edit2 size={15} />
                         </button>
-                        <button className="tx-mini-btn" onClick={() => setItemToDelete(tx)} aria-label="刪除">
-                          <Trash2 size={13} />
+                        <button
+                          type="button"
+                          className="tx-mini-btn"
+                          onClick={(e) => { e.stopPropagation(); setItemToDelete(tx); }}
+                          aria-label="刪除"
+                          title="刪除"
+                        >
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </div>

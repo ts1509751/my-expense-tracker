@@ -225,21 +225,24 @@ export default function RecurringModal({ isOpen, onClose }) {
   const modalContent = (
     <div className="modal-overlay" style={{ zIndex: 620 }} onClick={onClose}>
       <div className="modal-sheet recurring-manage-modal" onClick={e => e.stopPropagation()}>
-        <div className="panel-handle" />
-
-        {/* Header */}
-        <div className="modal-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-            <Clock size={22} style={{ color: 'var(--accent-green)' }} />
-            <div className="modal-title" style={{ margin: 0 }}>定期支出 (自動記帳)</div>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Header */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <Clock size={22} style={{ color: 'var(--accent-green)' }} />
+              <div className="modal-title" style={{ margin: 0 }}>定期支出 (自動記帳)</div>
+            </div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
           </div>
-          <button className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
-            <X size={18} />
-          </button>
         </div>
-        <p className="modal-sub-hint">
-          支援每月、每兩個月或每年定期自動產生（如 World Gym 月費、雙月電信費、Google AI Pro 年費）。修改金額只影響之後產生的紀錄，不更動舊紀錄。
-        </p>
+
+        <div className="modal-scroll-body">
+          <p className="modal-sub-hint">
+            支援每月、每兩個月或每年定期自動產生（如 World Gym 月費、雙月電信費、Google AI Pro 年費）。修改金額只影響之後產生的紀錄，不更動舊紀錄。
+          </p>
 
         {/* Total Banner */}
         <div className="recurring-summary-banner">
@@ -431,7 +434,7 @@ export default function RecurringModal({ isOpen, onClose }) {
                   )}
                 </div>
                 {frequency === 'bimonthly' && (
-                  <div style={{ fontSize: '0.74rem', color: 'var(--accent-blue)', marginTop: '0.35rem' }}>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--accent-blue)', marginTop: '0.35rem' }}>
                     💡 將於每年 {bimonthlyMonthsPreview} 月的 {dayOfMonth} 號自動記帳
                   </div>
                 )}
@@ -563,18 +566,6 @@ export default function RecurringModal({ isOpen, onClose }) {
                 )}
               </div>
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '1.2rem' }}>
-              <button type="button" className="btn-ghost" onClick={resetForm}>取消</button>
-              <button
-                type="button"
-                className="btn-blue"
-                onClick={handleSave}
-                disabled={!name.trim() || !amount || Number(amount) <= 0}
-              >
-                {editingId ? '儲存修改' : '建立定期項目'}
-              </button>
-            </div>
           </div>
         ) : (
           <button
@@ -645,7 +636,7 @@ export default function RecurringModal({ isOpen, onClose }) {
                       </div>
 
                       {(item.startDate || item.endDate) && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
                           期間：{item.startDate || '即日起'} ～ {item.endDate || '無結束日'}
                         </div>
                       )}
@@ -717,10 +708,26 @@ export default function RecurringModal({ isOpen, onClose }) {
           )}
         </div>
 
-        <div className="modal-footer" style={{ marginTop: '1.2rem' }}>
-          <button className="btn-ghost" style={{ width: '100%' }} onClick={onClose}>
-            關閉
-          </button>
+        </div>
+
+        <div className="modal-sticky-footer">
+          {(isAdding || editingId) ? (
+            <div className="modal-btn-row" style={{ marginTop: 0 }}>
+              <button type="button" className="modal-btn cancel" onClick={resetForm}>取消</button>
+              <button
+                type="button"
+                className="modal-btn save"
+                onClick={handleSave}
+                disabled={!name.trim() || !amount || Number(amount) <= 0}
+              >
+                {editingId ? '儲存修改' : '建立定期項目'}
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="modal-btn cancel" style={{ width: '100%' }} onClick={onClose}>
+              關閉
+            </button>
+          )}
         </div>
       </div>
     </div>

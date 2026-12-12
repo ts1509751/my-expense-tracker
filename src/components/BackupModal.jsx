@@ -173,21 +173,24 @@ export default function BackupModal({ isOpen, onClose }) {
   const modalContent = (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-sheet backup-manage-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="panel-handle" />
-
-        {/* Modal Header */}
-        <div className="modal-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-            <Database size={22} style={{ color: 'var(--accent-blue)' }} />
-            <div className="modal-title" style={{ margin: 0 }}>資料備份與還原</div>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Modal Header */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              <Database size={22} style={{ color: 'var(--accent-blue)' }} />
+              <div className="modal-title" style={{ margin: 0 }}>資料備份與還原</div>
+            </div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
           </div>
-          <button className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
-            <X size={18} />
-          </button>
         </div>
-        <p className="modal-sub-hint">
-          將您的所有收支帳本、投資明細、自訂分類與分帳戶匯出儲存為檔案，或從備份檔完整還原。
-        </p>
+
+        <div className="modal-scroll-body">
+          <p className="modal-sub-hint">
+            將您的所有收支帳本、投資明細、自訂分類與分帳戶匯出儲存為檔案，或從備份檔完整還原。
+          </p>
 
         {/* Tab Switcher */}
         <div className="backup-tab-bar">
@@ -460,8 +463,10 @@ export default function BackupModal({ isOpen, onClose }) {
           </div>
         )}
 
-        <div className="modal-footer" style={{ marginTop: '1rem' }}>
-          <button className="btn-ghost" style={{ width: '100%' }} onClick={onClose}>
+        </div>
+
+        <div className="modal-sticky-footer">
+          <button type="button" className="modal-btn cancel" style={{ width: '100%' }} onClick={onClose}>
             關閉
           </button>
         </div>

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
 import { getCategoryIcon, parseCategoryPath, formatSubCategoryKey, getCategoryType } from '../utils/categories';
 import { useDragScroll } from '../hooks/useDragScroll';
-import { CreditCard, Banknote, Landmark, Smartphone, ArrowLeftRight } from 'lucide-react';
+import { CreditCard, Banknote, Landmark, Smartphone, ArrowLeftRight, X } from 'lucide-react';
 
 export default function EditModal({ transaction, onClose }) {
   const { updateTransaction, categories, activeCategories, subCategories, disabledCategories, categoryTypes, categoryIcons, creditCards, cardUsageMap, accounts } = useExpense();
@@ -139,8 +139,17 @@ export default function EditModal({ transaction, onClose }) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-sheet" onClick={e => e.stopPropagation()}>
-        <div className="panel-handle" />
-        <div className="modal-title">編輯紀錄</div>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div className="modal-title" style={{ margin: 0 }}>編輯紀錄</div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="modal-scroll-body">
 
         {/* Type */}
         <div className="modal-field">
@@ -430,9 +439,13 @@ export default function EditModal({ transaction, onClose }) {
           />
         </div>
 
-        <div className="modal-btn-row">
-          <button type="button" className="modal-btn cancel" onClick={onClose}>取消</button>
-          <button type="button" className="modal-btn save" onClick={handleSave} disabled={isSameTransfer}>儲存</button>
+        </div>
+
+        <div className="modal-sticky-footer">
+          <div className="modal-btn-row" style={{ marginTop: 0 }}>
+            <button type="button" className="modal-btn cancel" onClick={onClose}>取消</button>
+            <button type="button" className="modal-btn save" onClick={handleSave} disabled={isSameTransfer}>儲存</button>
+          </div>
         </div>
       </div>
     </div>

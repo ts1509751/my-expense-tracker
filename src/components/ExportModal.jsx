@@ -67,26 +67,29 @@ export default function ExportModal({ isOpen, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content export-modal-box" onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <div className="export-modal-icon-badge">
-              <FileSpreadsheet size={20} />
+      <div className="modal-sheet export-modal-box" onClick={e => e.stopPropagation()}>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Header */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div className="export-modal-icon-badge">
+                <FileSpreadsheet size={20} />
+              </div>
+              <div>
+                <h3 className="modal-title" style={{ margin: 0, fontSize: '1.1rem', textAlign: 'left' }}>匯出 Excel 彙整報表</h3>
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                  產生標準 .xlsx 試算表，包含明細、月報與分類統計
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="modal-title" style={{ margin: 0, fontSize: '1.1rem' }}>匯出 Excel 彙整報表</h3>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0, marginTop: '2px' }}>
-                產生標準 .xlsx 試算表，包含明細、月報與分類統計
-              </p>
-            </div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
           </div>
-          <button className="modal-close-btn" onClick={onClose}>
-            <X size={18} />
-          </button>
         </div>
 
-        <div className="modal-body" style={{ padding: '1.25rem' }}>
+        <div className="modal-scroll-body">
           {/* Section 1: Range selection */}
           <div style={{ marginBottom: '1.25rem' }}>
             <label className="modal-label" style={{ marginBottom: '0.5rem' }}>1. 選擇匯出時間範圍</label>
@@ -137,16 +140,16 @@ export default function ExportModal({ isOpen, onClose }) {
               </div>
               <div className="export-preview-row">
                 <span className="prev-label">總支出</span>
-                <span className="prev-val text-danger">-{formatMoney(previewStats.expense)}</span>
+                <span className="prev-val tabular-nums text-danger">-{formatMoney(previewStats.expense)}</span>
               </div>
               <div className="export-preview-row">
                 <span className="prev-label">總收入</span>
-                <span className="prev-val text-success">+{formatMoney(previewStats.income)}</span>
+                <span className="prev-val tabular-nums text-success">+{formatMoney(previewStats.income)}</span>
               </div>
               <div className="export-preview-row" style={{ borderTop: '1px dashed var(--border)', paddingTop: '0.4rem' }}>
                 <span className="prev-label">期間結餘</span>
-                <span className={`prev-val font-bold ${previewStats.balance >= 0 ? 'text-success' : 'text-danger'}`}>
-                  {previewStats.balance >= 0 ? '+' : ''}{formatMoney(previewStats.balance)}
+                <span className={`prev-val font-bold tabular-nums ${previewStats.balance < 0 ? 'text-danger' : ''}`}>
+                  {previewStats.balance > 0 ? '+' : ''}{formatMoney(previewStats.balance)}
                 </span>
               </div>
             </div>
@@ -184,25 +187,33 @@ export default function ExportModal({ isOpen, onClose }) {
             </div>
           </div>
 
-          {/* Submit download button */}
-          <button
-            type="button"
-            className="export-download-btn"
-            onClick={handleExport}
-            disabled={isExporting || previewStats.count === 0}
-          >
-            {exportedSuccess ? (
-              <>
-                <Check size={18} />
-                <span>匯出完成！正在下載...</span>
-              </>
-            ) : (
-              <>
-                <Download size={18} />
-                <span>一鍵下載 Excel 檔案 (.xlsx)</span>
-              </>
-            )}
-          </button>
+        </div>
+
+        <div className="modal-sticky-footer">
+          <div className="modal-btn-row quick-add-footer-row">
+            <button type="button" className="modal-btn cancel" onClick={onClose}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="export-download-btn"
+              style={{ marginTop: 0 }}
+              onClick={handleExport}
+              disabled={isExporting || previewStats.count === 0}
+            >
+              {exportedSuccess ? (
+                <>
+                  <Check size={18} />
+                  <span>匯出完成！正在下載...</span>
+                </>
+              ) : (
+                <>
+                  <Download size={18} />
+                  <span>一鍵下載 Excel (.xlsx)</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

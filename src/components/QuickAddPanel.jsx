@@ -578,15 +578,18 @@ export default function QuickAddPanel({ onClose }) {
     <>
       <div className="quick-add-overlay" onClick={onClose} />
       <div className="quick-add-panel">
-        <div className="panel-handle" />
-
-        {/* Header row */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-          <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>快速記帳</span>
-          <button className="icon-btn" onClick={onClose} style={{ width: 32, height: 32 }}>
-            <X size={18} />
-          </button>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Header row */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>快速記帳</span>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
+          </div>
         </div>
+
+        <div className="modal-scroll-body">
 
         {/* ── Natural Language Smart Bookkeeping Input ── */}
         <div className="nlp-input-card">
@@ -1293,16 +1296,25 @@ export default function QuickAddPanel({ onClose }) {
           )}
         </div>
 
-        {/* 確定記帳按鈕 */}
-        <button
-          type="button"
-          className="panel-submit-btn"
-          onClick={() => handleSubmit(false)}
-          disabled={!evaluatedValue || evaluatedValue <= 0 || isSameTransferAccount}
-        >
-          {type === 'transfer' ? <ArrowLeftRight size={19} /> : <Plus size={20} />}
-          <span>{type === 'transfer' ? (isCreditCardPayment ? '確定記錄繳卡費' : '確定記錄轉帳') : '確定記帳'}</span>
-        </button>
+        </div>
+
+        {/* 底部固定操作列：取消 / 確定記帳 */}
+        <div className="modal-sticky-footer">
+          <div className="modal-btn-row quick-add-footer-row">
+            <button type="button" className="modal-btn cancel" onClick={onClose}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="panel-submit-btn"
+              onClick={() => handleSubmit(false)}
+              disabled={!evaluatedValue || evaluatedValue <= 0 || isSameTransferAccount}
+            >
+              {type === 'transfer' ? <ArrowLeftRight size={18} /> : <Plus size={19} />}
+              <span>{type === 'transfer' ? (isCreditCardPayment ? '確定記錄繳卡費' : '確定記錄轉帳') : '確定記帳'}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Submodals */}

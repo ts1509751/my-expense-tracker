@@ -89,21 +89,24 @@ export default function CategoryModal({ isOpen, onClose }) {
   const modalContent = (
     <div className="modal-overlay" style={{ zIndex: 620 }} onClick={onClose}>
       <div className="modal-sheet category-manage-modal" onClick={e => e.stopPropagation()}>
-        <div className="panel-handle" />
-
-        {/* Header */}
-        <div className="modal-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '1.2rem' }}>🏷️</span>
-            <div className="modal-title" style={{ margin: 0 }}>分類與子分類管理</div>
+        <div className="modal-sticky-header">
+          <div className="panel-handle" />
+          {/* Header */}
+          <div className="modal-header-row" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span style={{ fontSize: '1.2rem' }}>🏷️</span>
+              <div className="modal-title" style={{ margin: 0 }}>分類與子分類管理</div>
+            </div>
+            <button type="button" className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
+              <X size={18} />
+            </button>
           </div>
-          <button className="icon-btn modal-close-btn" onClick={onClose} aria-label="關閉">
-            <X size={18} />
-          </button>
         </div>
-        <p className="modal-sub-hint">
-          支援新增、改名、停用分類與建立子分類（如「生活 &gt; 生活用品」）。停用的分類不會刪除，舊紀錄仍會正常顯示原名稱。
-        </p>
+
+        <div className="modal-scroll-body">
+          <p className="modal-sub-hint">
+            支援新增、改名、停用分類與建立子分類（如「生活 &gt; 生活用品」）。停用的分類不會刪除，舊紀錄仍會正常顯示原名稱。
+          </p>
 
         {/* Add new category accordion */}
         {!isAdding ? (
@@ -375,7 +378,7 @@ export default function CategoryModal({ isOpen, onClose }) {
                                     <button
                                       type="button"
                                       className={`cat-action-btn ${subDisabled ? 'enable' : 'disable'}`}
-                                      style={{ padding: '0.22rem 0.5rem', fontSize: '0.72rem' }}
+                                      style={{ padding: '0.24rem 0.55rem', fontSize: '0.75rem' }}
                                       onClick={() => toggleDisableCategory(fullKey)}
                                       title={subDisabled ? '重新啟用子分類' : '停用子分類（保留舊紀錄）'}
                                     >
@@ -427,8 +430,10 @@ export default function CategoryModal({ isOpen, onClose }) {
           })}
         </div>
 
-        <div className="modal-footer" style={{ marginTop: '1rem' }}>
-          <button className="btn-ghost" style={{ width: '100%' }} onClick={onClose}>
+        </div>
+
+        <div className="modal-sticky-footer">
+          <button type="button" className="modal-btn cancel" style={{ width: '100%' }} onClick={onClose}>
             完成
           </button>
         </div>

@@ -279,17 +279,17 @@ export default function AnalysisPage() {
           <div className="analysis-card">
             <div className="analysis-card-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <span className="card-title-main">每月統計 - {MONTH_NAMES[viewMonth]}</span>
+                <span className="card-title-main">每月統計</span>
               </div>
-              <div className="card-month-stepper">
-                <button className="stepper-btn" onClick={prevMonth} title="上一月">
-                  <ChevronLeft size={16} />
+              <div className="unified-month-stepper">
+                <button type="button" className="stepper-btn" onClick={prevMonth} title="上一月" aria-label="上一月">
+                  <ChevronLeft size={18} />
                 </button>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  {viewYear}年
+                <span className="stepper-label tabular-nums">
+                  {viewYear} 年 {MONTH_NAMES[viewMonth]}
                 </span>
-                <button className="stepper-btn" onClick={nextMonth} title="下一月">
-                  <ChevronRight size={16} />
+                <button type="button" className="stepper-btn" onClick={nextMonth} title="下一月" aria-label="下一月">
+                  <ChevronRight size={18} />
                 </button>
               </div>
             </div>
@@ -297,15 +297,15 @@ export default function AnalysisPage() {
             <div className="analysis-stats-row">
               <div className="stats-col">
                 <span className="stats-label">支出</span>
-                <span className="stats-val expense-val">{formatRaw(expense)}</span>
+                <span className="stats-val expense-val tabular-nums">{formatRaw(expense)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">收入</span>
-                <span className="stats-val income-val">{formatRaw(income)}</span>
+                <span className="stats-val income-val tabular-nums">{formatRaw(income)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">結餘</span>
-                <span className={`stats-val ${balance >= 0 ? 'balance-pos' : 'balance-neg'}`}>
+                <span className={`stats-val tabular-nums ${balance >= 0 ? 'balance-pos' : 'balance-neg'}`}>
                   {formatRaw(balance)}
                 </span>
               </div>
@@ -438,7 +438,7 @@ export default function AnalysisPage() {
                           <span className="mh-expense">支 {formatRaw(item.expense)}</span>
                           <span className="mh-income">收 {formatRaw(item.income)}</span>
                         </div>
-                        <span className={`mh-balance ${item.balance >= 0 ? 'text-success' : 'text-danger'}`}>
+                        <span className={`mh-balance tabular-nums ${item.balance >= 0 ? 'balance-pos' : 'text-danger'}`}>
                           {item.balance >= 0 ? '+' : ''}{formatMoney(item.balance)}
                         </span>
                         <span className="mh-expand-icon" aria-label={isRowExpanded ? '收合' : '展開'}>
@@ -468,16 +468,16 @@ export default function AnalysisPage() {
         <>
           <div className="analysis-card">
             <div className="analysis-card-header">
-              <span className="card-title-main">年度總計 - {viewYear} 年</span>
-              <div className="card-month-stepper">
-                <button className="stepper-btn" onClick={prevYear} title="前一年">
-                  <ChevronLeft size={16} />
+              <span className="card-title-main">年度總計</span>
+              <div className="unified-month-stepper">
+                <button type="button" className="stepper-btn" onClick={prevYear} title="前一年" aria-label="前一年">
+                  <ChevronLeft size={18} />
                 </button>
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  {viewYear}
+                <span className="stepper-label tabular-nums">
+                  {viewYear} 年
                 </span>
-                <button className="stepper-btn" onClick={nextYear} title="後一年">
-                  <ChevronRight size={16} />
+                <button type="button" className="stepper-btn" onClick={nextYear} title="後一年" aria-label="後一年">
+                  <ChevronRight size={18} />
                 </button>
               </div>
             </div>
@@ -485,15 +485,15 @@ export default function AnalysisPage() {
             <div className="analysis-stats-row">
               <div className="stats-col">
                 <span className="stats-label">整年支出</span>
-                <span className="stats-val expense-val">{formatMoney(yearlyExpense)}</span>
+                <span className="stats-val expense-val tabular-nums">{formatMoney(yearlyExpense)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">整年收入</span>
-                <span className="stats-val income-val">{formatMoney(yearlyIncome)}</span>
+                <span className="stats-val income-val tabular-nums">{formatMoney(yearlyIncome)}</span>
               </div>
               <div className="stats-col">
                 <span className="stats-label">整年淨結餘</span>
-                <span className={`stats-val ${yearlyBalance >= 0 ? 'balance-pos' : 'balance-neg'}`}>
+                <span className={`stats-val tabular-nums ${yearlyBalance >= 0 ? 'balance-pos' : 'balance-neg'}`}>
                   {formatMoney(yearlyBalance)}
                 </span>
               </div>
@@ -525,7 +525,7 @@ export default function AnalysisPage() {
                         <span className="mh-expense">總支出 {formatMoney(y.expense)}</span>
                         <span className="mh-income">總收入 {formatMoney(y.income)}</span>
                       </div>
-                      <span className={`mh-balance ${y.balance >= 0 ? 'text-success' : 'text-danger'}`} style={{ fontSize: '1.05rem' }}>
+                      <span className={`mh-balance tabular-nums ${y.balance >= 0 ? 'balance-pos' : 'text-danger'}`} style={{ fontSize: '1.05rem' }}>
                         {y.balance >= 0 ? '+' : ''}{formatMoney(y.balance)}
                       </span>
                     </div>

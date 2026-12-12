@@ -10,10 +10,10 @@ export default function BalanceHero() {
   const { balance, income, expense, viewYear, viewMonth, prevMonth, nextMonth, hideAmounts, toggleHideAmounts } = useExpense();
 
   return (
-    <>
-      {/* Balance */}
-      <div className="balance-hero">
-        <div className="balance-header-row">
+    <div className="balance-hero">
+      {/* Header Row: Title + Privacy Toggle on left, Unified Month Stepper on right */}
+      <div className="balance-header-row">
+        <div className="balance-title-group">
           <span className="balance-title-label">本月總結餘</span>
           <button
             type="button"
@@ -26,25 +26,32 @@ export default function BalanceHero() {
             <span>{hideAmounts ? '隱藏中' : '顯示中'}</span>
           </button>
         </div>
-        <div className={`balance-amount ${hideAmounts ? 'masked' : ''} ${balance < 0 ? 'negative' : ''}`}>
-          {hideAmounts ? '••••••' : (balance < 0 ? `-${formatMoney(balance)}` : formatMoney(balance))}
-        </div>
-        <div className="balance-sub">
-          <span><span className="dot-green" /> 收入 {hideAmounts ? '••••' : formatMoney(income)}</span>
-          <span><span className="dot-red" /> 支出 {hideAmounts ? '••••' : formatMoney(expense)}</span>
+
+        <div className="unified-month-stepper">
+          <button type="button" className="stepper-btn" onClick={prevMonth} title="上一月" aria-label="上一月">
+            <ChevronLeft size={18} />
+          </button>
+          <span className="stepper-label tabular-nums">{viewYear} 年 {MONTH_NAMES[viewMonth]}</span>
+          <button type="button" className="stepper-btn" onClick={nextMonth} title="下一月" aria-label="下一月">
+            <ChevronRight size={18} />
+          </button>
         </div>
       </div>
 
-      {/* Month navigator */}
-      <div className="month-nav">
-        <button className="month-nav-btn" onClick={prevMonth}>
-          <ChevronLeft size={16} />
-        </button>
-        <span className="month-nav-label">{viewYear} 年 {MONTH_NAMES[viewMonth]}</span>
-        <button className="month-nav-btn" onClick={nextMonth}>
-          <ChevronRight size={16} />
-        </button>
+      {/* Main Balance Amount: Neutral white when >= 0, Red when < 0 */}
+      <div className={`balance-amount tabular-nums ${hideAmounts ? 'masked' : ''} ${balance < 0 ? 'negative' : ''}`}>
+        {hideAmounts ? '••••••' : (balance < 0 ? `-${formatMoney(balance)}` : formatMoney(balance))}
       </div>
-    </>
+
+      {/* Income (Green) & Expense (Red) sub-row */}
+      <div className="balance-sub">
+        <span className="balance-sub-item income tabular-nums">
+          <span className="dot-green" /> 收入 {hideAmounts ? '••••' : formatMoney(income)}
+        </span>
+        <span className="balance-sub-item expense tabular-nums">
+          <span className="dot-red" /> 支出 {hideAmounts ? '••••' : formatMoney(expense)}
+        </span>
+      </div>
+    </div>
   );
 }
