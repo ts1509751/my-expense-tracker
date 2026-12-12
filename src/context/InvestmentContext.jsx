@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { auth, db } from '../firebase/config';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { round2, roundShares, roundPrice, resolveInvestmentAmounts } from '../utils/formatters';
 
 const InvestmentContext = createContext();
 export const useInvestment = () => useContext(InvestmentContext);
@@ -10,22 +11,13 @@ const DEFAULT_ACCOUNTS = [
   { id: 'default', name: '預設主帳戶', broker: '證券戶', color: '#2563eb', isDefault: true }
 ];
 
-const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
-const roundShares = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 1000000) / 1000000;
-const roundPrice = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 10000) / 10000;
-
 export const InvestmentProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const [investments, setInvestments] = useState(() => {
-    try {
-      const saved = localStorage.getItem('investments');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Start empty until Firestore delivers fresh snapshot (prevents flashing stale localStorage holdings)
+  const [investments, setInvestments] = useState([]);
 
   // Investment sub-accounts: [{ id, name, broker, color, notes, isDefault }]
   const [investmentAccounts, setInvestmentAccounts] = useState(() => {
@@ -67,18 +59,32 @@ export const InvestmentProvider = ({ children }) => {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      setAuthReady(true);
     });
     return unsub;
   }, []);
 
-  // Firestore listener
+  // Firestore listener — waits until BOTH investments and user_budgets snapshots arrive before clearing loading
   useEffect(() => {
+    if (!authReady) {
+      setLoading(true);
+      return;
+    }
+
     if (!user) {
       setInvestments([]);
       setLoading(false);
       return;
     }
+
     setLoading(true);
+    let invLoaded = false;
+    let settingsLoaded = false;
+    const maybeFinishLoading = () => {
+      if (invLoaded && settingsLoaded) {
+        setLoading(false);
+      }
+    };
 
     // Investments transactions listener
     const q = query(collection(db, 'investments'), where('uid', '==', user.uid));
@@ -90,7 +96,12 @@ export const InvestmentProvider = ({ children }) => {
         return dateDiff !== 0 ? dateDiff : (b.createdAt || 0) - (a.createdAt || 0);
       });
       setInvestments(data);
-      setLoading(false);
+      invLoaded = true;
+      maybeFinishLoading();
+    }, (err) => {
+      console.error('Failed to load investments:', err);
+      invLoaded = true;
+      maybeFinishLoading();
     });
 
     // Sub-accounts & DCA Plans listener (stored under user_budgets document)
@@ -113,13 +124,19 @@ export const InvestmentProvider = ({ children }) => {
           dcaPlans: [],
         }, { merge: true }).catch(err => console.error('Failed to init investment accounts:', err));
       }
+      settingsLoaded = true;
+      maybeFinishLoading();
+    }, (err) => {
+      console.error('Failed to load investment settings:', err);
+      settingsLoaded = true;
+      maybeFinishLoading();
     });
 
     return () => {
       unsubInv();
       unsubSettings();
     };
-  }, [user]);
+  }, [user, authReady]);
 
   // Sub-account CRUD
   const addAccount = async ({ name, broker, color, notes }) => {
@@ -360,14 +377,7 @@ export const InvestmentProvider = ({ children }) => {
       }
 
       const item = symbolMap[key];
-      const shares = roundShares(tx.shares);
-      const price = Number(tx.price) || 0;
-      const fee = round2(tx.fee);
-      const tax = round2(tx.tax);
-
-      const hasStoredTurnover = tx.turnover !== undefined && tx.turnover !== null && tx.turnover !== '';
-      const turnover = hasStoredTurnover ? Number(tx.turnover) : round2(price * shares);
-      const hasStoredTotal = tx.totalAmount !== undefined && tx.totalAmount !== null && tx.totalAmount !== '';
+      const { turnover, totalAmount: resolvedTotal, shares } = resolveInvestmentAmounts(tx);
 
       const rate = Number(tx.exchangeRate) || 0;
       const resolveTwd = (rawAmt, storedTwd) => {
@@ -384,7 +394,7 @@ export const InvestmentProvider = ({ children }) => {
       }
 
       if (tx.action === 'buy') {
-        const buyAmount = hasStoredTotal ? Number(tx.totalAmount) : round2(turnover + fee);
+        const buyAmount = resolvedTotal;
         const { twd, hasRate } = resolveTwd(buyAmount, tx.twdTotalAmount);
 
         if (tx.isDCA) {
@@ -402,7 +412,7 @@ export const InvestmentProvider = ({ children }) => {
         item.totalBuyShares = roundShares(item.totalBuyShares + shares);
         item.buyCount++;
       } else if (tx.action === 'sell') {
-        const netSellProceeds = hasStoredTotal ? Number(tx.totalAmount) : Math.max(0, round2(turnover - fee - tax));
+        const netSellProceeds = resolvedTotal;
         const { twd, hasRate } = resolveTwd(netSellProceeds, tx.twdTotalAmount);
 
         let costOfSold = 0;
@@ -499,15 +509,11 @@ export const InvestmentProvider = ({ children }) => {
         const key = `${sym}__${cur}`;
         if (!symMap[key]) symMap[key] = { shares: 0, cost: 0, costTwd: 0, usdUnconverted: 0, currency: cur };
 
-        const sh = roundShares(t.shares);
-        const fee = round2(t.fee);
-        const hasStoredTo = t.turnover !== undefined && t.turnover !== null && t.turnover !== '';
-        const to = hasStoredTo ? Number(t.turnover) : round2((Number(t.price) || 0) * sh);
-        const hasStoredTotal = t.totalAmount !== undefined && t.totalAmount !== null && t.totalAmount !== '';
+        const { turnover: to, totalAmount: resolvedTot, shares: sh } = resolveInvestmentAmounts(t);
         const rate = Number(t.exchangeRate) || 0;
 
         if (t.action === 'buy') {
-          const buyAmt = hasStoredTotal ? Number(t.totalAmount) : round2(to + fee);
+          const buyAmt = resolvedTot;
           symMap[key].shares = roundShares(symMap[key].shares + sh);
           symMap[key].cost = round2(symMap[key].cost + buyAmt);
           if (cur === 'TWD') {

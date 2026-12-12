@@ -4,32 +4,7 @@ import InvestmentModal from './InvestmentModal';
 import InvestmentAccountModal from './InvestmentAccountModal';
 import DcaPlanModal from './DcaPlanModal';
 import { Plus, Edit2, Trash2, Layers, History, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
-
-const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
-
-const formatDecimal = (n) => {
-  const val = round2(n);
-  const isInt = Math.abs(val - Math.round(val)) < 1e-9;
-  return new Intl.NumberFormat('zh-TW', {
-    minimumFractionDigits: isInt ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(val);
-};
-
-const formatCurrency = (n, currency = 'TWD') => {
-  const val = round2(n);
-  const absFormatted = formatDecimal(Math.abs(val));
-  const prefix = currency === 'USD' ? 'US$' : 'NT$';
-  return val < 0 ? `-${prefix}${absFormatted}` : `${prefix}${absFormatted}`;
-};
-
-const formatShares = (n) => {
-  const val = Math.round(((Number(n) || 0) + Number.EPSILON) * 1000000) / 1000000;
-  return new Intl.NumberFormat('zh-TW', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 6,
-  }).format(val);
-};
+import { round2, formatAmount, formatCurrency, formatShares, resolveInvestmentAmounts } from '../../utils/formatters';
 
 // Normalize query: full-width to half-width, lowercase, trim
 function normalizeQuery(str) {
@@ -46,6 +21,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
   const {
     investments,
     activeInvestments,
+    loading,
     holdings,
     totalCostBasis,
     totalRealizedPnL,
@@ -158,45 +134,44 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
     filteredInvestments.forEach(tx => {
       const cur = tx.currency || 'TWD';
       currencies.add(cur);
-      const shares = Number(tx.shares || 0);
-      const hasStoredTo = tx.turnover !== undefined && tx.turnover !== null && tx.turnover !== '';
-      const turnover = hasStoredTo ? Number(tx.turnover) : round2((Number(tx.price) || 0) * shares);
-      const fee = round2(tx.fee || 0);
-      const tax = round2(tx.tax || 0);
-      const hasStoredTotal = tx.totalAmount !== undefined && tx.totalAmount !== null && tx.totalAmount !== '';
+      const { turnover, totalAmount: resolvedTotal, fee, tax, shares } = resolveInvestmentAmounts(tx);
       totalFees = round2(totalFees + fee);
       totalTaxes = round2(totalTaxes + tax);
 
       if (tx.action === 'buy') {
         buyShares += shares;
         buyTurnover = round2(buyTurnover + turnover);
-        buyAmount = round2(buyAmount + (hasStoredTotal ? Number(tx.totalAmount) : round2(turnover + fee)));
+        buyAmount = round2(buyAmount + resolvedTotal);
       } else if (tx.action === 'sell') {
         sellShares += shares;
-        sellAmount = round2(sellAmount + (hasStoredTotal ? Number(tx.totalAmount) : Math.max(0, round2(turnover - fee - tax))));
+        sellAmount = round2(sellAmount + resolvedTotal);
       }
     });
 
     const summaryCurrency = currencies.size === 1 ? Array.from(currencies)[0] : 'TWD';
     const remainingShares = Math.max(0, Math.round(((buyShares - sellShares) + Number.EPSILON) * 1000000) / 1000000);
-    const avgBuyPrice = buyShares > 0 ? (buyTurnover / buyShares) : 0;
 
-    // Look for matching holding for realized PnL & cost
+    // Look for matching holding for realized PnL, cost & unified average cost (including fees)
     const matchedHolding = holdings.find(h =>
       normalizeQuery(h.symbol).includes(normalizedSearch) ||
       normalizedSearch.includes(normalizeQuery(h.symbol))
     );
 
+    // Unified average cost (including fees) matching the holding card calculation
+    const avgCostWithFee = matchedHolding && matchedHolding.currentShares > 0
+      ? matchedHolding.avgPrice
+      : (buyShares > 0 ? (buyAmount / buyShares) : 0);
+
     const estimatedHoldingCost = matchedHolding
       ? matchedHolding.totalCost
-      : (remainingShares > 0 ? round2(avgBuyPrice * remainingShares) : Math.max(0, round2(buyAmount - sellAmount)));
+      : (remainingShares > 0 ? round2(avgCostWithFee * remainingShares) : Math.max(0, round2(buyAmount - sellAmount)));
 
     return {
       currency: summaryCurrency,
       buyShares,
       buyAmount: round2(buyAmount),
       buyTurnover: round2(buyTurnover),
-      avgBuyPrice,
+      avgBuyPrice: avgCostWithFee,
       sellShares,
       sellAmount: round2(sellAmount),
       remainingShares,
@@ -207,6 +182,17 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
       matchedHolding,
     };
   }, [filteredInvestments, normalizedSearch, holdings]);
+
+  if (loading) {
+    return (
+      <div className="investment-page-container">
+        <div className="loading-screen" style={{ height: '60vh' }}>
+          <div className="spinner" />
+          <span>載入投資資料中...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="investment-page-container">
@@ -383,10 +369,10 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
 
                     <div className="holding-stats-grid">
                       <div className="holding-stat-item">
-                        <span className="h-stat-label">平均成本價</span>
+                        <span className="h-stat-label">平均成本 (含費)</span>
                         <span className="h-stat-val">
                           {h.currentShares > 0
-                            ? `${cur === 'USD' ? 'US$' : '$'}${formatDecimal(h.avgPrice)}`
+                            ? `${cur === 'USD' ? 'US$' : '$'}${formatAmount(h.avgPrice)}`
                             : '—'}
                         </span>
                       </div>
@@ -536,7 +522,9 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                   </div>
                   <div className="metric-sub">
                     總支出 {formatCurrency(summaryStats.buyAmount, summaryStats.currency)}
-                    {summaryStats.avgBuyPrice > 0 ? ` (均價 $${formatDecimal(summaryStats.avgBuyPrice)})` : ''}
+                    {summaryStats.avgBuyPrice > 0
+                      ? ` (平均成本含費 ${summaryStats.currency === 'USD' ? 'US$' : '$'}${formatAmount(summaryStats.avgBuyPrice)})`
+                      : ''}
                   </div>
                 </div>
 
@@ -602,11 +590,12 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
               {filteredInvestments.map(tx => {
                 const cur = tx.currency || 'TWD';
                 const isAmountMode = tx.inputMode === 'amount';
+                const { turnover: resolvedTurnover, totalAmount: resolvedTotal, fee: resolvedFee, tax: resolvedTax } = resolveInvestmentAmounts(tx);
                 const hasRate = cur === 'USD' && (Number(tx.exchangeRate) > 0 || (tx.twdTotalAmount !== undefined && tx.twdTotalAmount !== null));
                 const twdEq = hasRate
                   ? (tx.twdTotalAmount !== undefined && tx.twdTotalAmount !== null
-                    ? Number(tx.twdTotalAmount)
-                    : round2(Number(tx.totalAmount || 0) * Number(tx.exchangeRate)))
+                    ? round2(tx.twdTotalAmount)
+                    : round2(resolvedTotal * Number(tx.exchangeRate)))
                   : null;
                 const displayAccName = resolveAccountName(tx);
 
@@ -640,18 +629,18 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                       <div className="tx-meta">
                         {isAmountMode ? (
                           <>
-                            {tx.date} · 投入 {formatCurrency(tx.turnover ?? tx.totalAmount, cur)}
+                            {tx.date} · 投入 {formatCurrency(resolvedTurnover, cur)}
                             {Number(tx.shares) > 0 ? ` · ${formatShares(tx.shares)} 股` : ''}
                           </>
                         ) : (
                           <>
-                            {tx.date} · 單價 {cur === 'USD' ? 'US$' : '$'}{formatDecimal(tx.price)} · {formatShares(tx.shares)} 股
+                            {tx.date} · 單價 {cur === 'USD' ? 'US$' : '$'}{formatAmount(tx.price)} · {formatShares(tx.shares)} 股
                           </>
                         )}
                       </div>
-                      {(Number(tx.fee) > 0 || Number(tx.tax) > 0) && (
+                      {(resolvedFee > 0 || resolvedTax > 0) && (
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                          手續費: {formatCurrency(tx.fee, cur)} {Number(tx.tax) > 0 ? `· 證交稅: ${formatCurrency(tx.tax, cur)}` : ''}
+                          手續費: {formatCurrency(resolvedFee, cur)} {resolvedTax > 0 ? `· 證交稅: ${formatCurrency(resolvedTax, cur)}` : ''}
                         </div>
                       )}
                       {tx.notes && (
@@ -664,7 +653,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
                     <div className="tx-right">
                       <div style={{ textAlign: 'right' }}>
                         <div className={`tx-amount ${tx.action === 'buy' ? 'expense' : 'income'}`}>
-                          {tx.action === 'buy' ? '-' : '+'}{formatCurrency(tx.totalAmount, cur)}
+                          {tx.action === 'buy' ? '-' : '+'}{formatCurrency(resolvedTotal, cur)}
                         </div>
                         {cur === 'USD' && twdEq !== null && (
                           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>

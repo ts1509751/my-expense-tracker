@@ -3,14 +3,9 @@ import { useExpense } from '../context/ExpenseContext';
 import { useInvestment } from '../context/InvestmentContext';
 import { getCategoryIcon } from '../utils/categories';
 import { buildMonthlyDrilldown } from '../utils/monthlyReport';
+import { formatAmount as formatRaw, formatTwdDollar as formatMoney } from '../utils/formatters';
 import BudgetModal from './BudgetModal';
 import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight } from 'lucide-react';
-
-const formatMoney = (n) =>
-  new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(n);
-
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
 
 const MONTH_NAMES = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 

@@ -11,6 +11,7 @@ export function generateBackupPayload({
   categoryIcons = {},
   subCategories = {},
   disabledCategories = [],
+  categoryTypes = {},
   budgets = {},
   creditCards = [],
   accounts = [],
@@ -60,6 +61,7 @@ export function generateBackupPayload({
         categoryIcons,
         subCategories,
         disabledCategories,
+        categoryTypes,
         budgets,
         creditCards,
         accounts,
@@ -150,6 +152,7 @@ export async function parseAndValidateBackup(file) {
               categoryIcons: parsed.categoryIcons || {},
               subCategories: parsed.subCategories || {},
               disabledCategories: parsed.disabledCategories || [],
+              categoryTypes: parsed.categoryTypes || {},
               budgets: parsed.budgets || {},
               creditCards: parsed.creditCards || [],
               accounts: parsed.accounts || [],
@@ -308,6 +311,7 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
       categoryIcons: userBudget.categoryIcons || {},
       subCategories: userBudget.subCategories || {},
       disabledCategories: userBudget.disabledCategories || [],
+      categoryTypes: userBudget.categoryTypes || {},
       budgets: userBudget.budgets || {},
       creditCards: userBudget.creditCards || [],
       accounts: userBudget.accounts || [],
@@ -327,6 +331,7 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
       mergedSubCategories[parent] = Array.from(new Set([...(mergedSubCategories[parent] || []), ...(Array.isArray(subs) ? subs : [])]));
     });
     const mergedDisabledCategories = Array.from(new Set([...(currentData.disabledCategories || []), ...(userBudget.disabledCategories || [])]));
+    const mergedCategoryTypes = { ...(currentData.categoryTypes || {}), ...(userBudget.categoryTypes || {}) };
     const mergedBudgets = { ...(currentData.budgets || {}), ...(userBudget.budgets || {}) };
 
     // Merge credit cards by name
@@ -359,6 +364,7 @@ export async function restoreBackupData({ db, user, backupData, mode = 'merge', 
       categoryIcons: mergedCategoryIcons,
       subCategories: mergedSubCategories,
       disabledCategories: mergedDisabledCategories,
+      categoryTypes: mergedCategoryTypes,
       budgets: mergedBudgets,
       creditCards: mergedCards,
       accounts: mergedBankAccounts,

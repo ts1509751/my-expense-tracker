@@ -2,13 +2,8 @@ import { useState, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
 import { getCategoryIcon } from '../utils/categories';
 import { Trash2, Edit2, Search, X, FileSpreadsheet, AlertTriangle } from 'lucide-react';
+import { formatAmount as formatRaw, formatTwdDollar as formatMoney } from '../utils/formatters';
 import ExportModal from './ExportModal';
-
-const formatMoney = (n) =>
-  new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(n);
-
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
 
 // Normalize text for search: converts full-width digits and letters, lowercases, trims
 function normalizeQuery(str) {

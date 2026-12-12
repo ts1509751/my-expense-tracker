@@ -2,13 +2,8 @@ import { useState, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
 import { useInvestment } from '../context/InvestmentContext';
 import { exportExpenseToExcel } from '../utils/exportExcel';
+import { formatAmount as formatRaw, formatTwdDollar as formatMoney } from '../utils/formatters';
 import { X, FileSpreadsheet, Download, Check, Calendar, Layers } from 'lucide-react';
-
-const formatMoney = (n) =>
-  new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(n);
-
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
 
 export default function ExportModal({ isOpen, onClose }) {
   const { transactions, filteredTransactions, yearlyTransactions, viewYear, viewMonth } = useExpense();

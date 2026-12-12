@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInvestment } from '../../context/InvestmentContext';
 import { X, Plus, Edit2, Trash2, Check, Briefcase } from 'lucide-react';
+import { formatAmount as formatDecimal } from '../../utils/formatters';
 
 const ACCOUNT_COLORS = [
   '#2563eb', // Blue
@@ -13,16 +14,6 @@ const ACCOUNT_COLORS = [
   '#4f46e5', // Indigo
   '#475569', // Slate
 ];
-
-const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
-const formatDecimal = (n) => {
-  const val = round2(n);
-  const isInt = Math.abs(val - Math.round(val)) < 1e-9;
-  return new Intl.NumberFormat('zh-TW', {
-    minimumFractionDigits: isInt ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(val);
-};
 
 export default function InvestmentAccountModal({ isOpen, onClose }) {
   const {

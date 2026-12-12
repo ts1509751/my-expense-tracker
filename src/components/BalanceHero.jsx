@@ -1,8 +1,8 @@
 import { useExpense } from '../context/ExpenseContext';
+import { formatTwdDollar } from '../utils/formatters';
 import { ChevronLeft, ChevronRight, Eye, EyeOff } from 'lucide-react';
 
-const formatMoney = (n) =>
-  new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(Math.abs(n));
+const formatMoney = (n) => formatTwdDollar(Math.abs(n));
 
 const MONTH_NAMES = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 

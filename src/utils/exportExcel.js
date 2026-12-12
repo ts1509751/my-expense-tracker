@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { resolveInvestmentAmounts } from './formatters';
 
 /**
  * Exports expense tracking data and optional investment history into a formatted Excel (.xlsx) workbook.
@@ -159,22 +160,25 @@ export function exportExpenseToExcel({
   // ──────────────────────────────────────────────────────────
   if (includeInvestments && investments && investments.length > 0) {
     const sortedInv = [...investments].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const invRows = sortedInv.map(t => [
-      t.date,
-      t.symbol,
-      t.assetType === 'etf' ? 'ETF' : t.assetType === 'fund' ? '基金' : '股票',
-      t.action === 'buy' ? '買進' : '賣出',
-      t.inputMode === 'amount' ? '金額模式' : '股數模式',
-      t.currency || 'TWD',
-      t.exchangeRate || '',
-      Number(t.price) || 0,
-      Number(t.shares) || 0,
-      Number(t.fee) || 0,
-      Number(t.tax) || 0,
-      Number(t.totalAmount) || 0,
-      t.twdTotalAmount ?? (t.currency === 'USD' ? '' : (Number(t.totalAmount) || 0)),
-      t.notes || '',
-    ]);
+    const invRows = sortedInv.map(t => {
+      const { totalAmount: resolvedTotal, fee: resolvedFee, tax: resolvedTax, price, shares } = resolveInvestmentAmounts(t);
+      return [
+        t.date,
+        t.symbol,
+        t.assetType === 'etf' ? 'ETF' : t.assetType === 'fund' ? '基金' : '股票',
+        t.action === 'buy' ? '買進' : '賣出',
+        t.inputMode === 'amount' ? '金額模式' : '股數模式',
+        t.currency || 'TWD',
+        t.exchangeRate || '',
+        price,
+        shares,
+        resolvedFee,
+        resolvedTax,
+        resolvedTotal,
+        t.twdTotalAmount ?? (t.currency === 'USD' ? '' : resolvedTotal),
+        t.notes || '',
+      ];
+    });
 
     const invData = [
       ['交易日期', '標的代號/名稱', '資產類型', '買賣操作', '記錄模式', '幣別', '匯率', '成交單價', '成交股數', '手續費', '證交稅', '總結算金額(原幣)', '換算台幣(NT$)', '備註'],

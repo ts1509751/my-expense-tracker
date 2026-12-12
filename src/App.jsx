@@ -10,10 +10,10 @@ import AnalysisPage from './components/AnalysisPage';
 import InvestmentPage from './components/investment/InvestmentPage';
 import SettingsModal from './components/SettingsModal';
 import { Home, BarChart2, FileText, TrendingUp, Plus, Sparkles, Check } from 'lucide-react';
+import { formatAmount } from './utils/formatters';
 import appLogo from './assets/logo.png';
 
-const formatMoney = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(Math.abs(n));
+const formatMoney = (n) => formatAmount(Math.abs(n));
 
 const VALID_TABS = ['ledger', 'chart', 'analysis', 'investment'];
 

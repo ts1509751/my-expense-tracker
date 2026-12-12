@@ -1,9 +1,8 @@
 import { useExpense } from '../context/ExpenseContext';
+import { formatTwdDollar as fmt } from '../utils/formatters';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 
 const COLORS = ['#4a9eff','#f87171','#34d399','#fbbf24','#a78bfa','#ec4899','#06b6d4','#f97316'];
-
-const fmt = (v) => new Intl.NumberFormat('zh-TW', { style: 'currency', currency: 'TWD', minimumFractionDigits: 0 }).format(v);
 
 export default function ChartPage() {
   const { filteredTransactions, theme, viewYear, viewMonth } = useExpense();

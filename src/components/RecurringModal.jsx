@@ -1,11 +1,10 @@
 import { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useExpense } from '../context/ExpenseContext';
-import { getCategoryIcon, formatSubCategoryKey } from '../utils/categories';
+import { getCategoryIcon, formatSubCategoryKey, getCategoryType } from '../utils/categories';
+import { formatAmount as formatRaw } from '../utils/formatters';
+import { normalizeFrequency } from '../utils/recurringEngine';
 import { X, Plus, Edit2, Trash2, Calendar, Clock, Play, CheckCircle, Banknote, CreditCard, Landmark, Smartphone } from 'lucide-react';
-
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
 
 export default function RecurringModal({ isOpen, onClose }) {
   const {
@@ -18,6 +17,7 @@ export default function RecurringModal({ isOpen, onClose }) {
     activeCategories,
     subCategories,
     disabledCategories,
+    categoryTypes,
     categoryIcons,
     creditCards,
     accounts,
@@ -26,9 +26,19 @@ export default function RecurringModal({ isOpen, onClose }) {
   const bankAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'bank'), [accounts]);
   const ewalletAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'ewallet'), [accounts]);
 
-  // Build flat list of active categories & subcategories for the dropdown
+  const [isAdding, setIsAdding] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+
+  // Form states
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [type, setType] = useState('expense');
+
+  // Build flat list of active categories & subcategories filtered by selected type (expense vs income)
   const categoryOptions = useMemo(() => {
-    const parents = activeCategories.length > 0 ? activeCategories : categories;
+    const allParents = activeCategories.length > 0 ? activeCategories : categories;
+    const filteredParents = allParents.filter(p => getCategoryType(p, categoryTypes) === type);
+    const parents = filteredParents.length > 0 ? filteredParents : allParents;
     const list = [];
     parents.forEach(p => {
       list.push({ value: p, label: `${getCategoryIcon(p, categoryIcons)} ${p}` });
@@ -41,21 +51,15 @@ export default function RecurringModal({ isOpen, onClose }) {
       });
     });
     return list;
-  }, [activeCategories, categories, subCategories, disabledCategories, categoryIcons]);
+  }, [activeCategories, categories, categoryTypes, type, subCategories, disabledCategories, categoryIcons]);
 
-  const [isAdding, setIsAdding] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-
-  // Form states
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [type, setType] = useState('expense');
   const [category, setCategory] = useState(categoryOptions[0]?.value || '生活');
   const [paymentMethod, setPaymentMethod] = useState('cash'); // 'cash' | 'bank' | 'ewallet' | 'credit'
   const [cardId, setCardId] = useState(creditCards[0]?.id || '');
   const [accountId, setAccountId] = useState(bankAccounts[0]?.id || '');
-  const [frequency, setFrequency] = useState('monthly'); // 'monthly' | 'yearly'
+  const [frequency, setFrequency] = useState('monthly'); // 'monthly' | 'bimonthly' | 'yearly'
   const [monthOfYear, setMonthOfYear] = useState(new Date().getMonth() + 1);
+  const [startMonth, setStartMonth] = useState(new Date().getMonth() + 1);
   const [dayOfMonth, setDayOfMonth] = useState(1);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -67,6 +71,15 @@ export default function RecurringModal({ isOpen, onClose }) {
     }
     return categoryOptions;
   }, [category, categoryOptions, categoryIcons]);
+
+  const bimonthlyMonthsPreview = useMemo(() => {
+    const start = Math.max(1, Math.min(12, Number(startMonth) || 1));
+    const months = [];
+    for (let m = 1; m <= 12; m++) {
+      if ((((m - start) % 2) + 2) % 2 === 0) months.push(m);
+    }
+    return months.join('、');
+  }, [startMonth]);
 
   if (!isOpen) return null;
 
@@ -84,6 +97,7 @@ export default function RecurringModal({ isOpen, onClose }) {
     setAccountId(bankAccounts[0]?.id || '');
     setFrequency('monthly');
     setMonthOfYear(now.getMonth() + 1);
+    setStartMonth(now.getMonth() + 1);
     setDayOfMonth(1);
     setStartDate('');
     setEndDate('');
@@ -107,8 +121,10 @@ export default function RecurringModal({ isOpen, onClose }) {
     } else {
       setAccountId('');
     }
-    setFrequency(item.frequency === 'yearly' ? 'yearly' : 'monthly');
+    const freq = normalizeFrequency(item.frequency);
+    setFrequency(freq);
     setMonthOfYear(Number(item.monthOfYear) || (now.getMonth() + 1));
+    setStartMonth(Number(item.startMonth) || (item.startDate ? Number(item.startDate.slice(5, 7)) : (now.getMonth() + 1)));
     setDayOfMonth(Number(item.dayOfMonth) || 1);
     setStartDate(item.startDate || '');
     setEndDate(item.endDate || '');
@@ -148,6 +164,7 @@ export default function RecurringModal({ isOpen, onClose }) {
       accountName: resolvedAccName,
       frequency,
       monthOfYear: frequency === 'yearly' ? (Number(monthOfYear) || 1) : null,
+      startMonth: frequency === 'bimonthly' ? (Number(startMonth) || 1) : null,
       dayOfMonth: Number(dayOfMonth) || 1,
       startDate: startDate || null,
       endDate: endDate || null,
@@ -183,7 +200,10 @@ export default function RecurringModal({ isOpen, onClose }) {
     .filter(r => r.active !== false && r.type !== 'income')
     .reduce((sum, r) => {
       const amt = Number(r.amount || 0);
-      return sum + (r.frequency === 'yearly' ? Math.round(amt / 12) : amt);
+      const freq = normalizeFrequency(r.frequency);
+      if (freq === 'yearly') return sum + Math.round(amt / 12);
+      if (freq === 'bimonthly') return sum + Math.round(amt / 2);
+      return sum + amt;
     }, 0);
 
   const renderPaymentBadge = (item) => {
@@ -218,7 +238,7 @@ export default function RecurringModal({ isOpen, onClose }) {
           </button>
         </div>
         <p className="modal-sub-hint">
-          支援每月或每年定期自動產生（如 World Gym 月費、Google AI Pro 年費）。修改金額只影響之後產生的紀錄，不更動舊紀錄。
+          支援每月、每兩個月或每年定期自動產生（如 World Gym 月費、雙月電信費、Google AI Pro 年費）。修改金額只影響之後產生的紀錄，不更動舊紀錄。
         </p>
 
         {/* Total Banner */}
@@ -304,23 +324,33 @@ export default function RecurringModal({ isOpen, onClose }) {
                 </select>
               </div>
 
-              {/* Frequency: Monthly vs Yearly */}
+              {/* Frequency: Monthly vs Bimonthly vs Yearly */}
               <div className="modal-field" style={{ margin: 0, gridColumn: 'span 2' }}>
                 <label className="modal-label">扣款週期</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem' }}>
                   <button
                     type="button"
                     className={`payment-method-btn ${frequency === 'monthly' ? 'active-bank' : ''}`}
+                    style={{ fontSize: '0.8rem', padding: '0.55rem 0.25rem' }}
                     onClick={() => setFrequency('monthly')}
                   >
-                    📅 每月定期
+                    📅 每月
+                  </button>
+                  <button
+                    type="button"
+                    className={`payment-method-btn ${frequency === 'bimonthly' ? 'active-ewallet' : ''}`}
+                    style={{ fontSize: '0.8rem', padding: '0.55rem 0.25rem' }}
+                    onClick={() => setFrequency('bimonthly')}
+                  >
+                    🔁 每兩個月
                   </button>
                   <button
                     type="button"
                     className={`payment-method-btn ${frequency === 'yearly' ? 'active-credit' : ''}`}
+                    style={{ fontSize: '0.8rem', padding: '0.55rem 0.25rem' }}
                     onClick={() => setFrequency('yearly')}
                   >
-                    🗓️ 每年定期 (年費)
+                    🗓️ 每年
                   </button>
                 </div>
               </div>
@@ -328,7 +358,11 @@ export default function RecurringModal({ isOpen, onClose }) {
               {/* Schedule Date */}
               <div className="modal-field" style={{ margin: 0, gridColumn: 'span 2' }}>
                 <label className="modal-label">
-                  {frequency === 'yearly' ? '每年自動記帳日期' : '每月自動記帳日 (1~31 號)'}
+                  {frequency === 'yearly'
+                    ? '每年自動記帳日期'
+                    : frequency === 'bimonthly'
+                    ? '起始月份與扣款日（每兩個月一次）'
+                    : '每月自動記帳日 (1~31 號)'}
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                   {frequency === 'yearly' ? (
@@ -355,6 +389,31 @@ export default function RecurringModal({ isOpen, onClose }) {
                       />
                       <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>號自動記帳</span>
                     </>
+                  ) : frequency === 'bimonthly' ? (
+                    <>
+                      <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>自</span>
+                      <select
+                        className="modal-input"
+                        value={startMonth}
+                        onChange={e => setStartMonth(Number(e.target.value))}
+                        style={{ width: '90px' }}
+                      >
+                        {Array.from({ length: 12 }, (_, idx) => idx + 1).map(m => (
+                          <option key={m} value={m}>{m} 月</option>
+                        ))}
+                      </select>
+                      <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>起每 2 個月</span>
+                      <input
+                        className="modal-input"
+                        type="number"
+                        min="1"
+                        max="31"
+                        value={dayOfMonth}
+                        onChange={e => setDayOfMonth(Math.max(1, Math.min(31, Number(e.target.value) || 1)))}
+                        style={{ width: '76px', textAlign: 'center' }}
+                      />
+                      <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>號</span>
+                    </>
                   ) : (
                     <>
                       <span style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>每月</span>
@@ -371,6 +430,11 @@ export default function RecurringModal({ isOpen, onClose }) {
                     </>
                   )}
                 </div>
+                {frequency === 'bimonthly' && (
+                  <div style={{ fontSize: '0.74rem', color: 'var(--accent-blue)', marginTop: '0.35rem' }}>
+                    💡 將於每年 {bimonthlyMonthsPreview} 月的 {dayOfMonth} 號自動記帳
+                  </div>
+                )}
               </div>
 
               {/* Start Date & End Date (Optional) */}
@@ -535,7 +599,9 @@ export default function RecurringModal({ isOpen, onClose }) {
             </div>
           ) : (
             recurringExpenses.map(item => {
-              const isYearly = item.frequency === 'yearly';
+              const freq = normalizeFrequency(item.frequency);
+              const isYearly = freq === 'yearly';
+              const isBimonthly = freq === 'bimonthly';
               const isRecordedCurrent = isYearly
                 ? (item.lastRecordedPeriod === currentYearStr || (item.lastRecordedMonth || '').startsWith(currentYearStr))
                 : (item.lastRecordedPeriod === currentMonthStr || item.lastRecordedMonth === currentMonthStr);
@@ -553,6 +619,9 @@ export default function RecurringModal({ isOpen, onClose }) {
                         {isYearly && (
                           <span className="rec-freq-badge yearly">年繳</span>
                         )}
+                        {isBimonthly && (
+                          <span className="rec-freq-badge bimonthly">每兩個月</span>
+                        )}
                         {item.type === 'income' ? (
                           <span className="rec-type-badge income">收入</span>
                         ) : null}
@@ -563,6 +632,8 @@ export default function RecurringModal({ isOpen, onClose }) {
                           <Calendar size={12} />{' '}
                           {isYearly
                             ? `每年 ${item.monthOfYear || 1} 月 ${item.dayOfMonth || 1} 號`
+                            : isBimonthly
+                            ? `每 2 個月 (${item.startMonth || 1}月起) ${item.dayOfMonth || 1} 號`
                             : `每月 ${item.dayOfMonth || 1} 號`}
                         </span>
                         <span className="rec-meta-chip">

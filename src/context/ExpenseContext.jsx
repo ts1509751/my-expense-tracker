@@ -6,6 +6,7 @@ import { DEFAULT_CATEGORIES, formatSubCategoryKey, SUBCATEGORY_SEPARATOR } from 
 import {
   evaluateDueRecurringItems,
   buildRecurringTransactionPayload,
+  normalizeFrequency,
 } from '../utils/recurringEngine';
 
 const ExpenseContext = createContext();
@@ -56,6 +57,16 @@ export const ExpenseProvider = ({ children }) => {
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
+    }
+  });
+
+  // Category types map: { '薪水': 'income', '餐飲': 'expense', ... } (optional, falls back to smart pattern)
+  const [categoryTypes, setCategoryTypes] = useState(() => {
+    try {
+      const saved = localStorage.getItem('categoryTypes');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
     }
   });
 
@@ -149,6 +160,10 @@ export const ExpenseProvider = ({ children }) => {
   }, [disabledCategories]);
 
   useEffect(() => {
+    localStorage.setItem('categoryTypes', JSON.stringify(categoryTypes));
+  }, [categoryTypes]);
+
+  useEffect(() => {
     localStorage.setItem('creditCards', JSON.stringify(creditCards));
   }, [creditCards]);
 
@@ -211,6 +226,9 @@ export const ExpenseProvider = ({ children }) => {
           }
           if (Array.isArray(data.disabledCategories)) {
             setDisabledCategories(data.disabledCategories);
+          }
+          if (data.categoryTypes && typeof data.categoryTypes === 'object') {
+            setCategoryTypes(data.categoryTypes);
           }
           if (data.budgets) {
             setBudgets(prev => ({ ...prev, ...data.budgets }));
@@ -387,7 +405,7 @@ export const ExpenseProvider = ({ children }) => {
     }
   };
 
-  const addCategory = async (cat, icon = '📌') => {
+  const addCategory = async (cat, icon = '📌', catType = null) => {
     if (!cat) return;
     const trimmed = cat.trim();
     if (!trimmed) return;
@@ -395,10 +413,14 @@ export const ExpenseProvider = ({ children }) => {
     const updatedIcons = { ...categoryIcons, [trimmed]: icon || '📌' };
     // Re-enable if it was previously disabled
     const updatedDisabled = disabledCategories.filter(k => k !== trimmed);
+    const updatedTypes = catType === 'income' || catType === 'expense'
+      ? { ...categoryTypes, [trimmed]: catType }
+      : categoryTypes;
 
     setCategories(updatedCats);
     setCategoryIcons(updatedIcons);
     setDisabledCategories(updatedDisabled);
+    if (catType) setCategoryTypes(updatedTypes);
 
     if (user) {
       try {
@@ -407,6 +429,7 @@ export const ExpenseProvider = ({ children }) => {
           categories: updatedCats,
           categoryIcons: updatedIcons,
           disabledCategories: updatedDisabled,
+          ...(catType ? { categoryTypes: updatedTypes } : {}),
         }, { merge: true });
       } catch (err) {
         console.error('Failed to sync category to Firebase:', err);
@@ -414,7 +437,7 @@ export const ExpenseProvider = ({ children }) => {
     }
   };
 
-  const updateCategory = async (oldName, newName, newIcon) => {
+  const updateCategory = async (oldName, newName, newIcon, newType = null) => {
     const trimmedOld = oldName.trim();
     const trimmedNew = newName.trim();
     if (!trimmedNew) return;
@@ -424,10 +447,15 @@ export const ExpenseProvider = ({ children }) => {
 
     const updatedIcons = { ...categoryIcons };
     const updatedSubs = { ...subCategories };
+    const updatedTypes = { ...categoryTypes };
     let updatedDisabled = [...disabledCategories];
 
     if (trimmedOld !== trimmedNew) {
       delete updatedIcons[trimmedOld];
+      if (updatedTypes[trimmedOld]) {
+        updatedTypes[trimmedNew] = newType || updatedTypes[trimmedOld];
+        delete updatedTypes[trimmedOld];
+      }
       // Migrate subcategories and their icon/disabled keys
       if (Array.isArray(updatedSubs[trimmedOld])) {
         const oldSubList = updatedSubs[trimmedOld];
@@ -453,11 +481,15 @@ export const ExpenseProvider = ({ children }) => {
       });
     }
     updatedIcons[trimmedNew] = newIcon || '📌';
+    if (newType === 'income' || newType === 'expense') {
+      updatedTypes[trimmedNew] = newType;
+    }
 
     setCategories(updatedCats);
     setCategoryIcons(updatedIcons);
     setSubCategories(updatedSubs);
     setDisabledCategories(updatedDisabled);
+    setCategoryTypes(updatedTypes);
 
     if (user) {
       try {
@@ -467,6 +499,7 @@ export const ExpenseProvider = ({ children }) => {
           categoryIcons: updatedIcons,
           subCategories: updatedSubs,
           disabledCategories: updatedDisabled,
+          categoryTypes: updatedTypes,
         }, { merge: true });
 
         // If category was renamed, update all associated transactions (direct + subcategories)
@@ -745,7 +778,7 @@ export const ExpenseProvider = ({ children }) => {
   const inFlightRecurringIdsRef = useRef(new Set());
 
   const addRecurringExpense = async (item) => {
-    const frequency = item.frequency === 'yearly' ? 'yearly' : 'monthly';
+    const frequency = normalizeFrequency(item.frequency);
     const newRec = {
       id: 'rec_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
       name: item.name.trim(),
@@ -759,6 +792,7 @@ export const ExpenseProvider = ({ children }) => {
       accountName: (item.paymentMethod === 'bank' || item.paymentMethod === 'ewallet') ? (item.accountName || null) : null,
       frequency,
       monthOfYear: frequency === 'yearly' ? (Number(item.monthOfYear) || 1) : null,
+      startMonth: frequency === 'bimonthly' ? (Number(item.startMonth) || (new Date().getMonth() + 1)) : null,
       dayOfMonth: Number(item.dayOfMonth) || 1,
       startDate: item.startDate || null,
       endDate: item.endDate || null,
@@ -890,8 +924,8 @@ export const ExpenseProvider = ({ children }) => {
     transactions, filteredTransactions,
     addTransaction, updateTransaction, deleteTransaction,
     successAnim,
-    // Categories, Subcategories, Disable State & Custom Icons
-    categories, activeCategories, subCategories, disabledCategories,
+    // Categories, Subcategories, Disable State, Category Types & Custom Icons
+    categories, activeCategories, subCategories, disabledCategories, categoryTypes,
     addCategory, updateCategory, deleteCategory,
     addSubCategory, updateSubCategory, toggleDisableCategory,
     categoryIcons,

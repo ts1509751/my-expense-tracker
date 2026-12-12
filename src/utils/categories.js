@@ -66,3 +66,25 @@ export const getCategoryIcon = (category, customIcons = {}) => {
 
 export const DEFAULT_CATEGORIES = Object.keys(CATEGORY_ICONS);
 
+// Keywords used to auto-classify existing categories as 'income' when categoryTypes has no explicit override
+const DEFAULT_INCOME_CATEGORY_PATTERN = /^(薪水|薪資|月薪|本薪|利息|股息|配息|獎金|年終|分紅|回饋|現金回饋|退稅|補助|津貼|兼職|工讀|副業|收入|進帳|中獎|紅包|其他收入)$/;
+
+export const DEFAULT_INCOME_CATEGORIES = ['薪水', '利息', '獎金'];
+
+/**
+ * Determines whether a category belongs to 'income' or 'expense'.
+ * Checks explicit user-configured categoryTypes first, then falls back to pattern matching.
+ */
+export const getCategoryType = (categoryName, categoryTypes = {}) => {
+  if (!categoryName) return 'expense';
+  const { parent } = parseCategoryPath(categoryName);
+  const key = parent || categoryName.trim();
+  if (categoryTypes && (categoryTypes[key] === 'income' || categoryTypes[key] === 'expense')) {
+    return categoryTypes[key];
+  }
+  if (DEFAULT_INCOME_CATEGORY_PATTERN.test(key)) {
+    return 'income';
+  }
+  return 'expense';
+};
+

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useExpense } from '../context/ExpenseContext';
+import { getLocalDateString } from '../utils/formatters';
 import { PlusCircle, Save, XCircle } from 'lucide-react';
 
 export default function TransactionForm() {
@@ -9,7 +10,7 @@ export default function TransactionForm() {
     type: 'expense',
     amount: '',
     category: categories[0] || '',
-    date: new Date().toISOString().split('T')[0],
+    date: getLocalDateString(),
     description: ''
   });
 
@@ -24,7 +25,7 @@ export default function TransactionForm() {
         type: 'expense',
         amount: '',
         category: categories[0] || '',
-        date: new Date().toISOString().split('T')[0],
+        date: getLocalDateString(),
         description: ''
       });
     }

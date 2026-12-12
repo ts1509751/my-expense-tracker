@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useExpense } from '../context/ExpenseContext';
-import { getCategoryIcon, parseCategoryPath, formatSubCategoryKey } from '../utils/categories';
+import { getCategoryIcon, parseCategoryPath, formatSubCategoryKey, getCategoryType } from '../utils/categories';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { CreditCard, Banknote, Landmark, Smartphone, ArrowLeftRight } from 'lucide-react';
 
 export default function EditModal({ transaction, onClose }) {
-  const { updateTransaction, categories, activeCategories, subCategories, disabledCategories, categoryIcons, creditCards, cardUsageMap, accounts } = useExpense();
+  const { updateTransaction, categories, activeCategories, subCategories, disabledCategories, categoryTypes, categoryIcons, creditCards, cardUsageMap, accounts } = useExpense();
 
   const bankAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'bank'), [accounts]);
   const ewalletAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'ewallet'), [accounts]);
@@ -322,14 +322,16 @@ export default function EditModal({ transaction, onClose }) {
               )}
             </div>
 
-            {/* Category & Subcategory pills with drag-to-scroll */}
+            {/* Category & Subcategory pills with drag-to-scroll (filtered by expense/income type, preserving original category on old records) */}
             {(() => {
               const { parent: curParent, sub: curSub } = parseCategoryPath(form.category || '');
               const baseParents = activeCategories.length > 0 ? activeCategories : categories;
-              // Keep original parent visible even if it was disabled so old records stay intact
-              const parentOptions = curParent && !baseParents.includes(curParent)
-                ? [curParent, ...baseParents]
-                : baseParents;
+              const typeFiltered = baseParents.filter(c => getCategoryType(c, categoryTypes) === (form.type === 'income' ? 'income' : 'expense'));
+              const activeForType = typeFiltered.length > 0 ? typeFiltered : baseParents;
+              // Keep original parent visible even if it was disabled or another type so old records stay intact
+              const parentOptions = curParent && !activeForType.includes(curParent)
+                ? [curParent, ...activeForType]
+                : activeForType;
               const rawSubs = curParent && Array.isArray(subCategories?.[curParent]) ? subCategories[curParent] : [];
               const subOptions = rawSubs.filter(s => {
                 const fk = formatSubCategoryKey(curParent, s);

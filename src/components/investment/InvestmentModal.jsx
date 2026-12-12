@@ -3,18 +3,7 @@ import { useInvestment } from '../../context/InvestmentContext';
 import { X, Calculator, ArrowDownRight, ArrowUpRight, Sparkles } from 'lucide-react';
 import { findStockByCode, searchStocks } from '../../utils/stockDatabase';
 import InvestmentAccountModal from './InvestmentAccountModal';
-
-const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
-const roundPrice = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 10000) / 10000;
-
-const formatDecimal = (n) => {
-  const val = round2(n);
-  const isInt = Math.abs(val - Math.round(val)) < 1e-9;
-  return new Intl.NumberFormat('zh-TW', {
-    minimumFractionDigits: isInt ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(val);
-};
+import { round2, roundPrice, formatAmount as formatDecimal, getLocalDateString } from '../../utils/formatters';
 
 export default function InvestmentModal({ transaction, onClose }) {
   const { addInvestment, updateInvestment, investmentAccounts, dcaPlans } = useInvestment();
@@ -23,7 +12,7 @@ export default function InvestmentModal({ transaction, onClose }) {
   const plans = Array.isArray(dcaPlans) ? dcaPlans : [];
 
   const isEditing = Boolean(transaction && transaction.id);
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateString();
 
   const [action, setAction] = useState(transaction?.action || 'buy');
   const [isDCA, setIsDCA] = useState(Boolean(transaction?.isDCA));

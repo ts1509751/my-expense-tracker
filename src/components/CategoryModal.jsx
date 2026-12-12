@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useExpense } from '../context/ExpenseContext';
-import { getCategoryIcon, POPULAR_ICONS, formatSubCategoryKey } from '../utils/categories';
+import { getCategoryIcon, POPULAR_ICONS, formatSubCategoryKey, getCategoryType } from '../utils/categories';
 import { X, Edit2, Plus, Smile, Check, ArrowLeft, EyeOff, Eye, ChevronDown, ChevronRight } from 'lucide-react';
 
 export default function CategoryModal({ isOpen, onClose }) {
@@ -10,6 +10,7 @@ export default function CategoryModal({ isOpen, onClose }) {
     categoryIcons,
     subCategories,
     disabledCategories,
+    categoryTypes,
     addCategory,
     updateCategory,
     addSubCategory,
@@ -21,12 +22,14 @@ export default function CategoryModal({ isOpen, onClose }) {
   const [isAdding, setIsAdding] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('📌');
+  const [newCatType, setNewCatType] = useState('expense');
   const [showNewIconPicker, setShowNewIconPicker] = useState(false);
 
   // State for editing existing top-level category
   const [editingCat, setEditingCat] = useState(null);
   const [editName, setEditName] = useState('');
   const [editIcon, setEditIcon] = useState('📌');
+  const [editType, setEditType] = useState('expense');
   const [showEditIconPicker, setShowEditIconPicker] = useState(false);
 
   // Subcategory states
@@ -48,20 +51,22 @@ export default function CategoryModal({ isOpen, onClose }) {
     setEditingCat(cat);
     setEditName(cat);
     setEditIcon(getCategoryIcon(cat, categoryIcons));
+    setEditType(getCategoryType(cat, categoryTypes));
     setShowEditIconPicker(false);
   };
 
   const handleSaveEdit = async () => {
     if (!editName.trim()) return;
-    await updateCategory(editingCat, editName.trim(), editIcon);
+    await updateCategory(editingCat, editName.trim(), editIcon, editType);
     setEditingCat(null);
   };
 
   const handleCreate = async () => {
     if (!newCatName.trim()) return;
-    await addCategory(newCatName.trim(), newCatIcon);
+    await addCategory(newCatName.trim(), newCatIcon, newCatType);
     setNewCatName('');
     setNewCatIcon('📌');
+    setNewCatType('expense');
     setIsAdding(false);
     setShowNewIconPicker(false);
   };
@@ -124,6 +129,25 @@ export default function CategoryModal({ isOpen, onClose }) {
               </button>
             </div>
 
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem', marginBottom: '0.6rem' }}>
+              <button
+                type="button"
+                className={`type-btn ${newCatType === 'expense' ? 'active-expense' : ''}`}
+                style={{ padding: '0.4rem' }}
+                onClick={() => setNewCatType('expense')}
+              >
+                💸 支出分類
+              </button>
+              <button
+                type="button"
+                className={`type-btn ${newCatType === 'income' ? 'active-income' : ''}`}
+                style={{ padding: '0.4rem' }}
+                onClick={() => setNewCatType('income')}
+              >
+                💵 收入分類
+              </button>
+            </div>
+
             <div className="cat-form-row">
               <button
                 type="button"
@@ -175,6 +199,7 @@ export default function CategoryModal({ isOpen, onClose }) {
         <div className="cat-manage-list">
           {categories.map(cat => {
             const currentIcon = getCategoryIcon(cat, categoryIcons);
+            const catType = getCategoryType(cat, categoryTypes);
             const isThisEditing = editingCat === cat;
             const catDisabled = isDisabled(cat);
             const subs = Array.isArray(subCategories?.[cat]) ? subCategories[cat] : [];
@@ -184,6 +209,24 @@ export default function CategoryModal({ isOpen, onClose }) {
               <div key={cat} className={`cat-manage-card ${isThisEditing ? 'editing' : ''} ${catDisabled ? 'cat-disabled' : ''}`}>
                 {isThisEditing ? (
                   <div className="cat-inline-edit-box">
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem', marginBottom: '0.5rem', width: '100%' }}>
+                      <button
+                        type="button"
+                        className={`type-btn ${editType === 'expense' ? 'active-expense' : ''}`}
+                        style={{ padding: '0.35rem', fontSize: '0.8rem' }}
+                        onClick={() => setEditType('expense')}
+                      >
+                        💸 支出分類
+                      </button>
+                      <button
+                        type="button"
+                        className={`type-btn ${editType === 'income' ? 'active-income' : ''}`}
+                        style={{ padding: '0.35rem', fontSize: '0.8rem' }}
+                        onClick={() => setEditType('income')}
+                      >
+                        💵 收入分類
+                      </button>
+                    </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', width: '100%' }}>
                       <button
                         type="button"
@@ -240,6 +283,9 @@ export default function CategoryModal({ isOpen, onClose }) {
                         </span>
                         <span className="cat-display-icon">{currentIcon}</span>
                         <span className="cat-display-name">{cat}</span>
+                        <span className={`cat-type-pill ${catType}`}>
+                          {catType === 'income' ? '收入' : '支出'}
+                        </span>
                         {catDisabled && <span className="cat-disabled-badge">已停用</span>}
                         {subs.length > 0 && (
                           <span className="cat-sub-count-badge">{subs.length} 子分類</span>

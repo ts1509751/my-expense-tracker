@@ -8,7 +8,7 @@
  *  - Subcategories (e.g. '生活 > 生活用品') appear directly in category breakdown & MoM comparison.
  */
 
-const round2 = (n) => Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
+import { round2, resolveInvestmentAmounts } from './formatters.js';
 
 export function getPreviousMonthStr(monthStr) {
   if (!monthStr || monthStr.length < 7) return '';
@@ -192,12 +192,14 @@ export function buildMonthlyDrilldown({
 
   monthInvestments.forEach(inv => {
     const cur = inv.currency || 'TWD';
-    const rawTotal = Number(inv.totalAmount) || 0;
+    const { totalAmount: rawTotal } = resolveInvestmentAmounts(inv);
     const rate = Number(inv.exchangeRate) || 0;
     const hasTwd = cur === 'TWD' || (inv.twdTotalAmount !== undefined && inv.twdTotalAmount !== null) || rate > 0;
     const twdAmt = cur === 'TWD'
       ? rawTotal
-      : (inv.twdTotalAmount !== undefined && inv.twdTotalAmount !== null ? Number(inv.twdTotalAmount) : round2(rawTotal * rate));
+      : (inv.twdTotalAmount !== undefined && inv.twdTotalAmount !== null
+        ? round2(inv.twdTotalAmount)
+        : round2(rawTotal * rate));
 
     if (inv.action === 'buy') {
       invBuyCount += 1;

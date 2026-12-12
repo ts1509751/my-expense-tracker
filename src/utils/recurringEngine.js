@@ -1,7 +1,9 @@
 /**
  * Recurring / Fixed Expense Scheduling & Deduplication Engine.
  * Supports:
- *  - Monthly (every month on dayOfMonth) & Yearly (every year on monthOfYear / dayOfMonth)
+ *  - Monthly (every month on dayOfMonth)
+ *  - Bimonthly (every 2 months starting from startMonth on dayOfMonth)
+ *  - Yearly (every year on monthOfYear / dayOfMonth)
  *  - Optional startDate & endDate boundaries
  *  - Pause / resume (active === false skips generation)
  *  - Per-item deduplication by recurringId + period (allows multiple same-name items like 2x World Gym)
@@ -18,8 +20,17 @@ export function formatYMD(year, month1Based, day) {
 }
 
 /**
+ * Resolves the normalized frequency: 'monthly' | 'bimonthly' | 'yearly'
+ */
+export function normalizeFrequency(freq) {
+  if (freq === 'yearly') return 'yearly';
+  if (freq === 'bimonthly') return 'bimonthly';
+  return 'monthly';
+}
+
+/**
  * Evaluates whether a recurring item has a scheduled occurrence due on or before referenceDate
- * within the current period (current month for monthly, current year for yearly).
+ * within the current period (current month for monthly/bimonthly, current year for yearly).
  */
 export function getScheduledOccurrence(rec, referenceDate = new Date()) {
   if (!rec || rec.active === false) {
@@ -32,7 +43,7 @@ export function getScheduledOccurrence(rec, referenceDate = new Date()) {
   const curDay = ref.getDate();
   const todayStr = formatYMD(curYear, curMonth, curDay);
 
-  const frequency = rec.frequency === 'yearly' ? 'yearly' : 'monthly';
+  const frequency = normalizeFrequency(rec.frequency);
   let scheduledDate;
   let periodKey;
   const yearStr = String(curYear);
@@ -43,6 +54,27 @@ export function getScheduledOccurrence(rec, referenceDate = new Date()) {
     const targetDay = Math.max(1, Math.min(Number(rec.dayOfMonth) || 1, maxDay));
     scheduledDate = formatYMD(curYear, targetMonth, targetDay);
     periodKey = `${curYear}-${pad2(targetMonth)}`;
+  } else if (frequency === 'bimonthly') {
+    // Determine starting month (1..12): explicit startMonth -> month from startDate -> monthOfYear -> 1
+    let baseMonth = Number(rec.startMonth);
+    if (!baseMonth && rec.startDate && rec.startDate.length >= 7) {
+      baseMonth = Number(rec.startDate.slice(5, 7));
+    }
+    if (!baseMonth) {
+      baseMonth = Number(rec.monthOfYear) || 1;
+    }
+    const normalizedBase = Math.max(1, Math.min(12, baseMonth));
+
+    // Check if curMonth is an active billing month (every 2 months from normalizedBase)
+    const monthParityDiff = (((curMonth - normalizedBase) % 2) + 2) % 2;
+    if (monthParityDiff !== 0) {
+      return { due: false, frequency, yearStr };
+    }
+
+    const maxDay = getDaysInMonth(curYear, curMonth);
+    const targetDay = Math.max(1, Math.min(Number(rec.dayOfMonth) || 1, maxDay));
+    scheduledDate = formatYMD(curYear, curMonth, targetDay);
+    periodKey = `${curYear}-${pad2(curMonth)}`;
   } else {
     const maxDay = getDaysInMonth(curYear, curMonth);
     const targetDay = Math.max(1, Math.min(Number(rec.dayOfMonth) || 1, maxDay));
@@ -139,7 +171,7 @@ export function buildRecurringTransactionPayload(rec, txDate, uid) {
     isRecurring: true,
     recurringId: rec.id,
     recurringName: rec.name,
-    recurringFrequency: rec.frequency === 'yearly' ? 'yearly' : 'monthly',
+    recurringFrequency: normalizeFrequency(rec.frequency),
     uid,
     createdAt: Date.now(),
   };

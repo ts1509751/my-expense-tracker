@@ -1,17 +1,15 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useExpense } from '../context/ExpenseContext';
-import { getCategoryIcon, POPULAR_ICONS, parseCategoryPath, formatSubCategoryKey } from '../utils/categories';
+import { getCategoryIcon, POPULAR_ICONS, parseCategoryPath, formatSubCategoryKey, getCategoryType } from '../utils/categories';
 import { useDragScroll } from '../hooks/useDragScroll';
 import { parseNaturalLanguageInput } from '../utils/nlpParser';
 import { safeEvaluateExpression } from '../utils/calc';
 import { findPotentialDuplicate, getTransactionAccountLabel } from '../utils/duplicateCheck';
+import { formatAmount as formatRaw, getLocalDateString } from '../utils/formatters';
 import { Plus, X, Calendar, CreditCard, Banknote, Smile, Sparkles, Check, Send, Calculator, AlertTriangle, Landmark, Smartphone, ArrowLeftRight } from 'lucide-react';
 import CategoryModal from './CategoryModal';
 import CreditCardModal from './CreditCardModal';
 import AccountModal from './AccountModal';
-
-const formatRaw = (n) =>
-  new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0 }).format(n);
 
 export default function QuickAddPanel({ onClose }) {
   const {
@@ -19,6 +17,7 @@ export default function QuickAddPanel({ onClose }) {
     activeCategories,
     subCategories,
     disabledCategories,
+    categoryTypes,
     categoryIcons,
     addCategory,
     addSubCategory,
@@ -29,7 +28,10 @@ export default function QuickAddPanel({ onClose }) {
     accounts,
   } = useExpense();
 
-  const selectableCategories = activeCategories.length > 0 ? activeCategories : categories;
+  const baseActiveCategories = useMemo(
+    () => (activeCategories.length > 0 ? activeCategories : categories),
+    [activeCategories, categories]
+  );
 
   const bankAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'bank'), [accounts]);
   const ewalletAccounts = useMemo(() => (accounts || []).filter(a => a.type === 'ewallet'), [accounts]);
@@ -57,7 +59,7 @@ export default function QuickAddPanel({ onClose }) {
     return list;
   }, [bankAccounts, ewalletAccounts, creditCards]);
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalDateString();
   const [type, setType] = useState('expense'); // 'expense' | 'income' | 'transfer'
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -66,7 +68,34 @@ export default function QuickAddPanel({ onClose }) {
   const [selectedCardId, setSelectedCardId] = useState(creditCards[0]?.id || '');
   const [selectedBankId, setSelectedBankId] = useState(() => (accounts || []).find(a => a.type === 'bank')?.id || '');
   const [selectedEwalletId, setSelectedEwalletId] = useState(() => (accounts || []).find(a => a.type === 'ewallet')?.id || '');
-  const [selectedCategory, setSelectedCategory] = useState(() => selectableCategories[0] || categories[0] || '');
+
+  const getFilteredCategoriesForType = (targetType) => {
+    if (targetType === 'transfer') return baseActiveCategories;
+    const filtered = baseActiveCategories.filter(c => getCategoryType(c, categoryTypes) === targetType);
+    return filtered.length > 0 ? filtered : baseActiveCategories;
+  };
+
+  const selectableCategories = useMemo(
+    () => getFilteredCategoriesForType(type),
+    [baseActiveCategories, categoryTypes, type]
+  );
+
+  const [selectedCategory, setSelectedCategory] = useState(() => {
+    const expList = baseActiveCategories.filter(c => getCategoryType(c, categoryTypes) === 'expense');
+    return expList[0] || baseActiveCategories[0] || categories[0] || '';
+  });
+
+  const handleSwitchType = (nextType) => {
+    setType(nextType);
+    if (nextType === 'expense' || nextType === 'income') {
+      const nextList = getFilteredCategoriesForType(nextType);
+      const curParent = parseCategoryPath(selectedCategory).parent;
+      if (!nextList.includes(curParent)) {
+        setSelectedCategory(nextList[0] || '');
+        setIsAddingSubCat(false);
+      }
+    }
+  };
 
   // Inline subcategory creation state
   const [isAddingSubCat, setIsAddingSubCat] = useState(false);
@@ -370,7 +399,8 @@ export default function QuickAddPanel({ onClose }) {
   const handleAddCategory = async () => {
     const trimmed = newCatName.trim();
     if (trimmed) {
-      await addCategory(trimmed, newCatIcon);
+      const catTypeToSave = type === 'income' ? 'income' : 'expense';
+      await addCategory(trimmed, newCatIcon, catTypeToSave);
       setSelectedCategory(trimmed);
       setNewCatName('');
       setNewCatIcon('📌');
@@ -660,21 +690,21 @@ export default function QuickAddPanel({ onClose }) {
           <button
             type="button"
             className={`type-btn ${type === 'expense' ? 'active-expense' : ''}`}
-            onClick={() => setType('expense')}
+            onClick={() => handleSwitchType('expense')}
           >
             💸 支出
           </button>
           <button
             type="button"
             className={`type-btn ${type === 'income' ? 'active-income' : ''}`}
-            onClick={() => setType('income')}
+            onClick={() => handleSwitchType('income')}
           >
             💵 收入
           </button>
           <button
             type="button"
             className={`type-btn ${type === 'transfer' ? 'active-transfer' : ''}`}
-            onClick={() => setType('transfer')}
+            onClick={() => handleSwitchType('transfer')}
           >
             🔄 轉帳
           </button>

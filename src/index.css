@@ -2309,6 +2309,7 @@ input:checked + .toggle-slider::before {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 0.65rem;
   margin-bottom: 1.1rem;
 }
 
@@ -2345,27 +2346,41 @@ input:checked + .toggle-slider::before {
 
 .holding-stats-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 0.4rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
   background: var(--bg-pill);
-  padding: 0.8rem 0.6rem;
+  padding: 0.85rem 0.65rem;
   border-radius: var(--radius-md);
   text-align: center;
+  align-items: start;
+}
+
+.holding-stat-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
 }
 
 .h-stat-label {
   display: block;
   font-size: 0.7rem;
+  line-height: 1.25;
   color: var(--text-muted);
-  margin-bottom: 0.25rem;
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .h-stat-val {
   display: block;
-  font-size: 0.95rem;
+  width: 100%;
+  font-size: clamp(0.76rem, 2.1vw, 0.92rem);
   font-weight: 700;
+  line-height: 1.3;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Investment Transaction Item */
@@ -5699,6 +5714,46 @@ input:checked + .toggle-slider::before {
   .drilldown-account-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 420px) {
+  .holding-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0.75rem;
+  }
+  .holding-stats-grid .holding-stat-item:last-child {
+    grid-column: 1 / -1;
+    padding-top: 0.5rem;
+    border-top: 1px dashed var(--border);
+  }
+}
+
+/* Category expense/income pill & bimonthly recurring badge */
+.cat-type-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+}
+
+.cat-type-pill.expense {
+  background: rgba(248, 113, 113, 0.14);
+  color: var(--accent-red);
+}
+
+.cat-type-pill.income {
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--accent-green);
+}
+
+.rec-freq-badge.bimonthly {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--accent-green);
+  border: 1px solid rgba(52, 211, 153, 0.35);
 }
 
 
