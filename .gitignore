@@ -11,6 +11,12 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+.vercel
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
 
 # Editor directories and files
 .vscode/*

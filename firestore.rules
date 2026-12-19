@@ -20,5 +20,15 @@ service cloud.firestore {
     match /user_budgets/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
+
+    // 4. API 個人 Token 雜湊值 (api_tokens)：僅允許伺服器端 Firebase Admin SDK 存取，禁止任何前端直接讀寫
+    match /api_tokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    // 5. API Idempotency-Key 冪等紀錄 (api_idempotency)：僅允許伺服器端 Firebase Admin SDK 存取
+    match /api_idempotency/{keyId} {
+      allow read, write: if false;
+    }
   }
 }

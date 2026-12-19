@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Settings, Sun, Moon, LogOut, FileSpreadsheet, Tag, CreditCard, Clock, Eye, EyeOff, Database, Landmark } from 'lucide-react';
+import { Settings, Sun, Moon, LogOut, FileSpreadsheet, Tag, CreditCard, Clock, Eye, EyeOff, Database, Landmark, KeyRound } from 'lucide-react';
 import { useExpense } from '../context/ExpenseContext';
 import ExportModal from './ExportModal';
 import CategoryModal from './CategoryModal';
@@ -7,6 +7,7 @@ import CreditCardModal from './CreditCardModal';
 import AccountModal from './AccountModal';
 import RecurringModal from './RecurringModal';
 import BackupModal from './BackupModal';
+import ApiAccessModal from './ApiAccessModal';
 
 export default function SettingsModal() {
   const { theme, toggleTheme, logout, user, hideAmounts, toggleHideAmounts } = useExpense();
@@ -17,6 +18,7 @@ export default function SettingsModal() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showApiAccessModal, setShowApiAccessModal] = useState(false);
 
   return (
     <>
@@ -104,6 +106,12 @@ export default function SettingsModal() {
               資料備份與還原 (.json)
             </button>
 
+            {/* API Access & Personal Token */}
+            <button className="settings-item" onClick={() => { setShowApiAccessModal(true); setOpen(false); }}>
+              <KeyRound size={18} style={{ color: 'var(--accent-blue)' }} />
+              API 存取（個人 Token）
+            </button>
+
             <div className="settings-divider" />
 
             {/* Logout */}
@@ -122,6 +130,7 @@ export default function SettingsModal() {
       <CreditCardModal isOpen={showCreditCardModal} onClose={() => setShowCreditCardModal(false)} />
       <RecurringModal isOpen={showRecurringModal} onClose={() => setShowRecurringModal(false)} />
       <BackupModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />
+      <ApiAccessModal isOpen={showApiAccessModal} onClose={() => setShowApiAccessModal(false)} />
     </>
   );
 }
