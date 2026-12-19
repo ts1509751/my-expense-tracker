@@ -33,8 +33,9 @@ function getInitialApiBase() {
 }
 
 function normalizeApiBase(raw) {
-  const trimmed = String(raw || '').trim().replace(/\/+$/, '');
+  let trimmed = String(raw || '').trim().replace(/\/+$/, '');
   if (!trimmed) return '';
+  trimmed = trimmed.replace(/\/api(?:\/v1)?$/i, '');
   if (!/^https?:\/\//i.test(trimmed)) {
     return `https://${trimmed}`;
   }
