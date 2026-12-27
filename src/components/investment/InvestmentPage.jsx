@@ -3,7 +3,8 @@ import { useInvestment } from '../../context/InvestmentContext';
 import InvestmentModal from './InvestmentModal';
 import InvestmentAccountModal from './InvestmentAccountModal';
 import DcaPlanModal from './DcaPlanModal';
-import { Edit2, Trash2, Layers, History, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
+import InvestmentCharts from './InvestmentCharts';
+import { Edit2, Trash2, Layers, History, PieChart as PieChartIcon, ArrowDownRight, ArrowUpRight, Search, X, ChevronRight, Briefcase, Calendar } from 'lucide-react';
 import {
   round2,
   formatAmount,
@@ -51,7 +52,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
     return matched?.name || tx.accountName || '預設主帳戶';
   };
 
-  const [activeTab, setActiveTab] = useState('holdings'); // 'holdings' | 'history'
+  const [activeTab, setActiveTab] = useState('holdings'); // 'holdings' | 'history' | 'charts'
   const [showModal, setShowModal] = useState(false);
   const [editingTx, setEditingTx] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -323,7 +324,7 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
 
       {/* ── Subtab Bar (頂欄已保留「+ 投資」入口，不重複顯示) ── */}
       <div className="investment-nav-row">
-        <div className="analysis-top-toggle" style={{ margin: 0, maxWidth: '320px' }}>
+        <div className="analysis-top-toggle analysis-top-toggle-three" style={{ margin: 0, maxWidth: '420px' }}>
           <button
             className={`analysis-toggle-btn ${activeTab === 'holdings' ? 'active' : ''}`}
             onClick={() => setActiveTab('holdings')}
@@ -337,6 +338,13 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
           >
             <History size={15} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
             交易明細 ({activeInvestments.length})
+          </button>
+          <button
+            className={`analysis-toggle-btn ${activeTab === 'charts' ? 'active' : ''}`}
+            onClick={() => setActiveTab('charts')}
+          >
+            <PieChartIcon size={15} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />
+            損益圖表
           </button>
         </div>
       </div>
@@ -698,6 +706,11 @@ export default function InvestmentPage({ externalOpenAdd, onCloseExternalAdd }) 
             </div>
           )}
         </div>
+      )}
+
+      {/* ── Subtab 3: 投資損益圖表 (Charts) ── */}
+      {activeTab === 'charts' && (
+        <InvestmentCharts investments={activeInvestments} />
       )}
 
       {/* Investment Modal */}
