@@ -7874,6 +7874,163 @@ input:checked + .toggle-slider::before {
   }
 }
 
+/* =====================================================
+   INVESTMENT COST TIMELINE CHECKPOINTS & AUDIT LIST
+   ===================================================== */
+.inv-timeline-checkpoints {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.inv-checkpoint-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.inv-checkpoint-item.highlight {
+  border-color: rgba(74, 158, 255, 0.45);
+  background: rgba(74, 158, 255, 0.08);
+}
+
+.inv-checkpoint-lbl {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inv-checkpoint-val {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.inv-timeline-toggle-btn {
+  margin-top: 0.65rem;
+  width: 100%;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-pill);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.inv-timeline-toggle-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-active);
+  background: var(--bg-card-hover);
+}
+
+.inv-timeline-table {
+  margin-top: 0.65rem;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-right: 0.15rem;
+}
+
+.inv-timeline-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.52rem 0.72rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.inv-timeline-row-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.inv-timeline-row-date {
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.inv-timeline-row-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.inv-timeline-row-right {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.inv-timeline-row-delta {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.inv-timeline-row-total {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  min-width: 86px;
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .inv-timeline-checkpoints {
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .inv-checkpoint-item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .inv-timeline-row {
+    padding: 0.5rem 0.62rem;
+  }
+
+  .inv-timeline-row-right {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.1rem;
+  }
+
+  .inv-timeline-row-total {
+    min-width: 0;
+  }
+}
+
+
 
 
 
