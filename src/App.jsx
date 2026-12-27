@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useExpense } from './context/ExpenseContext';
 import Login from './components/Login';
 import BalanceHero from './components/BalanceHero';
+import UpcomingRecurringCard from './components/UpcomingRecurringCard';
 import TransactionList from './components/TransactionList';
 import QuickAddPanel from './components/QuickAddPanel';
 import EditModal from './components/EditModal';
@@ -251,6 +252,7 @@ function App() {
               <div className="desktop-card hero-card">
                 <BalanceHero />
               </div>
+              <UpcomingRecurringCard />
               <div className="desktop-card top-expense-card desktop-only">
                 <div className="top-expense-header">
                   <span className="prompt-title" style={{ marginBottom: 0 }}>本月支出分類前三名</span>
