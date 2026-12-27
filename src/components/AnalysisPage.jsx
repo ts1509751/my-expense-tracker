@@ -4,9 +4,10 @@ import { useInvestment } from '../context/InvestmentContext';
 import { getCategoryIcon } from '../utils/categories';
 import { getCategoryColor } from '../utils/categoryColors';
 import { buildMonthlyDrilldown, isInvestmentCategory, resolveAccountSummaryInfo } from '../utils/monthlyReport';
+import { buildYoYReport } from '../utils/yoyReport';
 import { formatAmount as formatRaw, formatTwdDollar as formatMoney, round2 } from '../utils/formatters';
 import BudgetModal from './BudgetModal';
-import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { ChevronRight, ChevronLeft, ChevronDown, ChevronUp, ArrowUpRight, ArrowDownRight, AlertTriangle, Info } from 'lucide-react';
 
 const MONTH_NAMES = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 
@@ -197,6 +198,319 @@ function MonthDrilldownContent({ report, categoryIcons }) {
   );
 }
 
+function formatSignedDeltaText(diff, percent) {
+  if (diff > 0) {
+    const pctText = percent === null ? '—' : `+${percent}%`;
+    return {
+      verb: '增加',
+      amountText: `+NT$ ${formatRaw(diff)}`,
+      pctText,
+      colorClass: 'num-pos',
+    };
+  }
+  if (diff < 0) {
+    const pctText = percent === null ? '—' : `${percent}%`;
+    return {
+      verb: '減少',
+      amountText: `-NT$ ${formatRaw(Math.abs(diff))}`,
+      pctText,
+      colorClass: 'num-neg',
+    };
+  }
+  return {
+    verb: '持平',
+    amountText: 'NT$ 0',
+    pctText: percent === null ? '—' : '0%',
+    colorClass: '',
+  };
+}
+
+function YoYAnalysisSection({ report, viewYear, viewMonth, prevMonth, nextMonth, categoryIcons }) {
+  const [expandedParents, setExpandedParents] = useState({});
+  const [showAllCategories, setShowAllCategories] = useState(false);
+
+  if (!report) return null;
+
+  const toggleParent = (catName) => {
+    setExpandedParents(prev => ({ ...prev, [catName]: !prev[catName] }));
+  };
+
+  const displayedCategories = showAllCategories
+    ? report.allCategories
+    : report.topCategories;
+
+  const summaryCards = [
+    {
+      key: 'income',
+      label: '收入',
+      metric: report.summary.income,
+      formatVal: (v) => (v > 0 ? `+${formatMoney(v)}` : formatMoney(0)),
+      valColor: (v) => (v > 0 ? 'num-pos' : ''),
+    },
+    {
+      key: 'expense',
+      label: '消費支出',
+      metric: report.summary.expense,
+      formatVal: (v) => (v > 0 ? `-${formatMoney(v)}` : formatMoney(0)),
+      valColor: (v) => (v > 0 ? 'num-neg' : ''),
+    },
+    {
+      key: 'balance',
+      label: '結餘',
+      metric: report.summary.balance,
+      formatVal: (v) => (v > 0 ? `+${formatMoney(v)}` : v < 0 ? `-${formatMoney(Math.abs(v))}` : formatMoney(0)),
+      valColor: (v) => (v > 0 ? 'num-pos' : v < 0 ? 'num-neg' : ''),
+    },
+  ];
+
+  const expenseDeltaSummary = formatSignedDeltaText(
+    report.summary.expense.diff,
+    report.summary.expense.percent
+  );
+
+  return (
+    <>
+      {/* 卡片 1：同比總覽（比較範圍、兩期筆數、完整度提示、收支結餘同比） */}
+      <div className="analysis-card">
+        <div className="analysis-card-header">
+          <span className="card-title-main">花費同比分析</span>
+          <div className="unified-month-stepper">
+            <button type="button" className="stepper-btn" onClick={prevMonth} title="上一月" aria-label="上一月">
+              <ChevronLeft size={18} />
+            </button>
+            <span className="stepper-label tabular-nums">
+              {viewYear} 年 {MONTH_NAMES[viewMonth]}
+            </span>
+            <button type="button" className="stepper-btn" onClick={nextMonth} title="下一月" aria-label="下一月">
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+
+        {/* 比較日期區間與兩期筆數 */}
+        <div className="yoy-range-banner">
+          <div className="yoy-range-top-row">
+            <span className="yoy-mode-pill">
+              {report.isPartialMonth
+                ? `同期間比較（截至當月 ${report.currentRange.endDay} 日）`
+                : '整月比較'}
+            </span>
+            <span className="yoy-exclude-note">不含轉帳與投資</span>
+          </div>
+          <div className="yoy-range-pairs tabular-nums">
+            <div className="yoy-range-item">
+              <span className="yoy-range-tag">本期</span>
+              <span className="yoy-range-dates">{report.currentRange.start} ～ {report.currentRange.end}</span>
+              <span className="yoy-range-count">共 {report.currentCount} 筆</span>
+            </div>
+            <div className="yoy-range-item">
+              <span className="yoy-range-tag">去年同期</span>
+              <span className="yoy-range-dates">{report.prevRange.start} ～ {report.prevRange.end}</span>
+              <span className="yoy-range-count">共 {report.prevCount} 筆</span>
+            </div>
+          </div>
+        </div>
+
+        {/* 去年同期無資料提示 */}
+        {!report.hasPrevData && (
+          <div className="yoy-alert-banner info" role="status">
+            <Info size={17} style={{ flexShrink: 0, marginTop: '1px' }} />
+            <div>
+              <div className="yoy-alert-title">去年同期無資料</div>
+              <div className="yoy-alert-desc">
+                {report.prevRange.start} ～ {report.prevRange.end} 期間無收支紀錄，暫無法計算去年比較與增減百分比。
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 資料完整度差距提醒 */}
+        {report.hasPrevData && report.isCountGapLarge && (
+          <div className="yoy-alert-banner warning" role="alert">
+            <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: '1px' }} />
+            <div>
+              <div className="yoy-alert-title">兩期紀錄筆數差距大，可能有未記入的花費，同比僅供參考</div>
+              <div className="yoy-alert-desc tabular-nums">
+                本期有效收支 {report.currentCount} 筆、去年同期 {report.prevCount} 筆（較少一邊不到另一邊的一半）。
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 收支結餘同比三欄卡片 */}
+        <div className="yoy-summary-grid">
+          {summaryCards.map(({ key, label, metric, formatVal, valColor }) => {
+            const delta = formatSignedDeltaText(metric.diff, metric.percent);
+            return (
+              <div key={key} className="yoy-metric-card">
+                <div className="yoy-metric-label">{label}</div>
+                <div className={`yoy-metric-current tabular-nums ${valColor(metric.current)}`}>
+                  {formatVal(metric.current)}
+                </div>
+
+                <div className="yoy-metric-prev-row tabular-nums">
+                  <span className="yoy-metric-prev-lbl">去年同期</span>
+                  <span className={`yoy-metric-prev-val ${report.hasPrevData ? valColor(metric.prev) : ''}`}>
+                    {report.hasPrevData ? formatVal(metric.prev) : '—'}
+                  </span>
+                </div>
+
+                <div className="yoy-metric-delta-box tabular-nums">
+                  {!report.hasPrevData ? (
+                    <span className="yoy-delta-nodata">去年同期無資料</span>
+                  ) : (
+                    <>
+                      <span className={`yoy-delta-main ${delta.colorClass}`}>
+                        {delta.verb} {delta.amountText}
+                      </span>
+                      <span className={`yoy-delta-pct ${delta.colorClass}`}>
+                        {delta.pctText}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 卡片 2：分類比較（以父分類彙總，增減金額前五名，可展開看子分類） */}
+      <div className="analysis-card">
+        <div className="analysis-card-header">
+          <span className="card-title-main">支出分類同比（前五名增減）</span>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            子分類已併回父分類彙總
+          </span>
+        </div>
+
+        {!report.hasPrevData ? (
+          <div className="drilldown-empty-box">
+            去年同期無資料，無法進行分類同比比較
+          </div>
+        ) : report.allCategories.length === 0 ? (
+          <div className="drilldown-empty-box">
+            兩期於比較區間內皆無消費支出紀錄
+          </div>
+        ) : (
+          <>
+            <div className="yoy-cat-list">
+              {displayedCategories.map((item, idx) => {
+                const isExpanded = Boolean(expandedParents[item.category]);
+                const delta = formatSignedDeltaText(item.diff, item.percent);
+                const catColor = getCategoryColor(item.category, idx);
+
+                return (
+                  <div key={item.category} className="yoy-cat-card" style={{ borderLeftColor: catColor }}>
+                    <div
+                      className={`yoy-cat-main ${item.hasSubCategories ? 'clickable' : ''}`}
+                      onClick={() => item.hasSubCategories && toggleParent(item.category)}
+                      role={item.hasSubCategories ? 'button' : undefined}
+                      tabIndex={item.hasSubCategories ? 0 : undefined}
+                      onKeyDown={(e) => {
+                        if (item.hasSubCategories && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          toggleParent(item.category);
+                        }
+                      }}
+                    >
+                      <div className="yoy-cat-top">
+                        <div className="yoy-cat-name-wrap">
+                          <span className="yoy-cat-rank tabular-nums">#{idx + 1}</span>
+                          <span className="yoy-cat-icon">{getCategoryIcon(item.category, categoryIcons)}</span>
+                          <span className="yoy-cat-name">{item.category}</span>
+                          {item.hasSubCategories && (
+                            <span className="yoy-sub-toggle-chip">
+                              <span>子分類明細</span>
+                              {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="yoy-cat-delta tabular-nums">
+                          <span className={`yoy-cat-delta-amt ${delta.colorClass}`}>
+                            {delta.verb} {delta.amountText}
+                          </span>
+                          <span className={`yoy-cat-delta-pct ${delta.colorClass}`}>
+                            {delta.pctText}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="yoy-cat-periods tabular-nums">
+                        <div className="yoy-period-pair">
+                          <span className="yoy-period-lbl">本期</span>
+                          <span className={`yoy-period-val ${item.currentAmount > 0 ? 'num-neg' : ''}`}>
+                            {item.currentAmount > 0 ? `-${formatMoney(item.currentAmount)}` : '$0'}
+                          </span>
+                        </div>
+                        <div className="yoy-period-pair">
+                          <span className="yoy-period-lbl">去年同期</span>
+                          <span className={`yoy-period-val ${item.prevAmount > 0 ? 'num-neg' : ''}`}>
+                            {item.prevAmount > 0 ? `-${formatMoney(item.prevAmount)}` : '$0'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 展開後的子分類明細 */}
+                    {item.hasSubCategories && isExpanded && (
+                      <div className="yoy-subcat-list">
+                        {item.subCategories.map(sub => {
+                          const subDelta = formatSignedDeltaText(sub.diff, sub.percent);
+                          return (
+                            <div key={sub.key} className="yoy-subcat-row">
+                              <div className="yoy-subcat-top">
+                                <span className="yoy-subcat-name">└ {sub.name}</span>
+                                <span className={`yoy-subcat-delta tabular-nums ${subDelta.colorClass}`}>
+                                  {subDelta.verb} {subDelta.amountText}（{subDelta.pctText}）
+                                </span>
+                              </div>
+                              <div className="yoy-subcat-periods tabular-nums">
+                                <span>本期 {sub.currentAmount > 0 ? `-${formatMoney(sub.currentAmount)}` : '$0'}</span>
+                                <span>去年同期 {sub.prevAmount > 0 ? `-${formatMoney(sub.prevAmount)}` : '$0'}</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {report.allCategories.length > 5 && (
+              <button
+                type="button"
+                className="month-drilldown-toggle-btn"
+                onClick={() => setShowAllCategories(prev => !prev)}
+              >
+                <span>
+                  {showAllCategories
+                    ? '僅顯示前五名分類'
+                    : `展開其餘 ${report.allCategories.length - 5} 個分類（共 ${report.allCategories.length} 類）`}
+                </span>
+                {showAllCategories ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
+            )}
+
+            {/* 核對總和列：確保全分類增減加總等於支出增減總額 */}
+            <div className="yoy-total-verify-row tabular-nums">
+              <span className="yoy-verify-lbl">
+                全部分類支出增減加總（共 {report.allCategories.length} 類）
+              </span>
+              <span className={`yoy-verify-val ${expenseDeltaSummary.colorClass}`}>
+                {expenseDeltaSummary.verb} {expenseDeltaSummary.amountText}（{expenseDeltaSummary.pctText}）
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 export default function AnalysisPage() {
   const {
     viewYear,
@@ -227,11 +541,16 @@ export default function AnalysisPage() {
 
   const { investments } = useInvestment();
 
-  // Mode: 'month' (月度分析) or 'year' (年度分析)
+  // Mode: 'month' (月度分析) | 'year' (年度分析) | 'yoy' (同比分析)
   const [analysisMode, setAnalysisMode] = useState('month');
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCurrentDrilldown, setShowCurrentDrilldown] = useState(true);
   const [expandedMonthStr, setExpandedMonthStr] = useState(null);
+
+  const yoyReport = useMemo(
+    () => buildYoYReport({ year: viewYear, monthIndex: viewMonth, transactions }),
+    [viewYear, viewMonth, transactions]
+  );
 
   const currentMonthReport = useMemo(
     () => buildMonthlyDrilldown({ monthStr, transactions, investments, accounts, creditCards }),
@@ -285,7 +604,7 @@ export default function AnalysisPage() {
   return (
     <div className="analysis-page-container">
       {/* ── Top Segmented Toggle ── */}
-      <div className="analysis-top-toggle">
+      <div className="analysis-top-toggle analysis-top-toggle-three">
         <button
           className={`analysis-toggle-btn ${analysisMode === 'month' ? 'active' : ''}`}
           onClick={() => setAnalysisMode('month')}
@@ -297,6 +616,12 @@ export default function AnalysisPage() {
           onClick={() => setAnalysisMode('year')}
         >
           年度分析
+        </button>
+        <button
+          className={`analysis-toggle-btn ${analysisMode === 'yoy' ? 'active' : ''}`}
+          onClick={() => setAnalysisMode('yoy')}
+        >
+          同比分析
         </button>
       </div>
 
@@ -640,6 +965,18 @@ export default function AnalysisPage() {
             </div>
           </div>
         </>
+      )}
+
+      {/* ── Mode 3: 同比分析 ── */}
+      {analysisMode === 'yoy' && (
+        <YoYAnalysisSection
+          report={yoyReport}
+          viewYear={viewYear}
+          viewMonth={viewMonth}
+          prevMonth={prevMonth}
+          nextMonth={nextMonth}
+          categoryIcons={categoryIcons}
+        />
       )}
 
       {/* Budget modal */}
